@@ -13,6 +13,15 @@ if (localPropertiesFile.exists()) {
 
 def curseForgeApiKey = localProperties.getProperty('curseforge.api_key', '').trim()
 
+// Distribution signing: keeps every Rabbit Client build on one stable, non-debug
+// identity. CI supplies these through environment variables, local builds through
+// local.properties (never committed). Without a key the release APK stays unsigned.
+def distributionKeystorePath = System.getenv('RABBIT_KEYSTORE') ?: localProperties.getProperty('rabbit.keystore', '').trim()
+def distributionStorePassword = System.getenv('RABBIT_KEYSTORE_PASSWORD') ?: localProperties.getProperty('rabbit.keystore.password', '').trim()
+def distributionKeyAlias = System.getenv('RABBIT_KEY_ALIAS') ?: localProperties.getProperty('rabbit.keystore.alias', '').trim()
+def distributionKeyPassword = System.getenv('RABBIT_KEY_PASSWORD') ?: localProperties.getProperty('rabbit.keystore.key.password', '').trim()
+def hasDistributionSigning = !distributionKeystorePath.isEmpty() && rootProject.file(distributionKeystorePath).exists()
+
 // Fallback for local debug builds only: the obfuscated development key
 // embedded for Rabbit Client (base64, then XOR 0xAF). Release and beta builds, and
 // every CI build, keep using the key from local.properties (CI fills it from
@@ -86,8 +95,21 @@ android {
             assets.srcDirs += rootProject.file('resources')
         }
     }
+    signingConfigs {
+        distribution {
+            if (hasDistributionSigning) {
+                storeFile rootProject.file(distributionKeystorePath)
+                storePassword distributionStorePassword
+                keyAlias distributionKeyAlias
+                keyPassword distributionKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasDistributionSigning) {
+                signingConfig signingConfigs.distribution
+            }
             minifyEnabled true
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
