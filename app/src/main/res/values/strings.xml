@@ -409,6 +409,8 @@
     <string name="buy_minecraft">Get Minecraft</string>
     <string name="minecraft_not_installed_title">Minecraft Not Installed</string>
     <string name="minecraft_not_installed_message">Minecraft isn’t available on your device. Install a supported local Bedrock APK or use the Google Play installation flow. Rabbit Client does not bypass Microsoft authentication, licensing, or server restrictions.</string>
+    <string name="minecraft_not_installed_required">Minecraft Not Installed — Please install Minecraft before using Rabbit Client.</string>
+    <string name="minecraft_unsupported_build_message">Rabbit Client cannot launch %1$s: %2$s. Install a complete Minecraft Bedrock build that matches this device, or choose another installed build.</string>
     <string name="install_minecraft">Install Minecraft</string>
     <string name="genuine_badge_label">License not verified</string>
     <string name="invalid_license_detected_toast">Minecraft could not verify this account or license. Rabbit Client cannot bypass Microsoft or server-side checks.</string>

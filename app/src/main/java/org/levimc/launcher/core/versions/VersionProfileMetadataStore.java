@@ -315,9 +315,13 @@ public class VersionProfileMetadataStore {
                     ? LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID
                     : packageName;
             String safeVersionName = isBlank(versionName) ? safePackageName : versionName;
+            // Each installed Bedrock package owns its profile, so two installed builds cannot
+            // overwrite each other's display name, settings or runtime library cache. The official
+            // package name is the historical installed profile id, so its data is unchanged.
+            String profileId = LauncherStorage.sanitizeProfileId(safePackageName);
             return new Defaults(
-                    LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID,
-                    LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID,
+                    profileId,
+                    profileId,
                     safeVersionName,
                     null,
                     false,

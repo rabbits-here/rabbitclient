@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 import org.levimc.launcher.R;
 import org.levimc.launcher.core.versions.GameVersion;
+import org.levimc.launcher.core.versions.InstalledBedrockPackages;
 import org.levimc.launcher.util.LauncherStorage;
 import org.levimc.launcher.util.LauncherBackgroundController;
 import android.util.Log;
@@ -66,7 +67,7 @@ public class MinecraftLauncher {
         File apkFile = new File(version.versionDir, "base.apk.levi");
         fakeInfo.sourceDir = apkFile.getAbsolutePath();
         fakeInfo.publicSourceDir = fakeInfo.sourceDir;
-        File dstLibDir = getRuntimeLibAbiDir(context, getStorageProfileId(version), getRuntimeAbi());
+        File dstLibDir = getRuntimeLibAbiDir(context, getRuntimeProfileId(version), getRuntimeAbi());
         fakeInfo.nativeLibraryDir = dstLibDir.getAbsolutePath();
         fakeInfo.packageName = packageName;
         fakeInfo.dataDir = LauncherStorage.getProfileDataRoot(context, getStorageProfileId(version)).getAbsolutePath();
@@ -100,9 +101,10 @@ public class MinecraftLauncher {
 
         try {
             if (version == null) {
-                Log.e(TAG, "No version selected");
-                showLaunchErrorOnUi("No version selected");
-                notifyLaunchFailed(callback, new IllegalArgumentException("No version selected"));
+                Log.e(TAG, "Launch denied: no installed Minecraft version");
+                activity.runOnUiThread(() -> showNotInstalledDialog(
+                        activity, activity.getString(R.string.minecraft_not_installed_required)));
+                notifyLaunchFailed(callback, new IllegalStateException("Minecraft is not installed"));
                 return;
             }
 
@@ -116,14 +118,24 @@ public class MinecraftLauncher {
 
             activity.runOnUiThread(() -> {
                 try {
-                    if (!hasLaunchableMinecraftSource(version)) {
-                        Log.w(TAG, "Launch denied: Minecraft source is unavailable for " + version.packageName);
-                        new org.levimc.launcher.ui.dialogs.CustomAlertDialog(activity)
-                                .setTitleText(activity.getString(org.levimc.launcher.R.string.minecraft_installation_unavailable_title))
-                                .setMessage(activity.getString(org.levimc.launcher.R.string.minecraft_installation_unavailable_message))
-                                .setPositiveButton(activity.getString(org.levimc.launcher.R.string.back), null)
-                                .show();
-                        notifyLaunchFailed(callback, new IllegalStateException("Minecraft source is unavailable"));
+                    InstalledBedrockPackages.Support support = evaluateLaunchSupport(version);
+                    if (!InstalledBedrockPackages.isLaunchable(support)) {
+                        String reason = InstalledBedrockPackages.supportMessage(support);
+                        Log.w(TAG, "Launch denied for " + describePackage(version) + ": " + support + " (" + reason + ")");
+                        if (support == InstalledBedrockPackages.Support.PACKAGE_MISSING) {
+                            // Minecraft is not installed (any more): say exactly that.
+                            showNotInstalledDialog(activity,
+                                    activity.getString(R.string.minecraft_not_installed_required));
+                        } else {
+                            new org.levimc.launcher.ui.dialogs.CustomAlertDialog(activity)
+                                    .setTitleText(activity.getString(R.string.minecraft_installation_unavailable_title))
+                                    .setMessage(activity.getString(R.string.minecraft_unsupported_build_message,
+                                            describePackage(version), reason))
+                                    .setPositiveButton(activity.getString(R.string.dialog_positive_ok), null)
+                                    .show();
+                        }
+                        notifyLaunchFailed(callback, new IllegalStateException(
+                                "Selected Minecraft package cannot be launched: " + reason));
                         return;
                     }
                     launchMinecraftActivity(sourceIntent, version, false);
@@ -143,32 +155,129 @@ public class MinecraftLauncher {
     }
 
     /**
-     * Local APKs are valid launch sources when Android exposes the installed package or when
-     * Rabbit Client has a complete imported profile. This does not authenticate a Microsoft
-     * account, grant a license, or bypass server-side checks performed by Minecraft.
+     * Preflight for the exact package the user selected. An installed version is only launchable when
+     * that same package is installed and exposed by Android; Rabbit Client never falls back to a
+     * different installed Bedrock build. This does not authenticate a Microsoft account, grant a
+     * license, or bypass server-side checks performed by Minecraft.
      */
-    private boolean hasLaunchableMinecraftSource(GameVersion version) {
-        if (version == null) return false;
-        if (version.isInstalled) {
-            try {
-                String packageName = version.packageName == null || version.packageName.isEmpty()
-                        ? MC_PACKAGE_NAME : version.packageName;
-                android.content.pm.ApplicationInfo info = context.getPackageManager()
-                        .getApplicationInfo(packageName, 0);
-                return info.enabled && info.sourceDir != null && !info.sourceDir.isEmpty();
-            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
-                return false;
-            }
+    private InstalledBedrockPackages.Support evaluateLaunchSupport(GameVersion version) {
+        if (version == null) return InstalledBedrockPackages.Support.PACKAGE_MISSING;
+
+        if (!version.isInstalled) {
+            File importedApk = version.versionDir == null
+                    ? null : new File(version.versionDir, "base.apk.levi");
+            return importedApk != null && importedApk.isFile() && importedApk.length() > 0
+                    ? InstalledBedrockPackages.Support.READY
+                    : InstalledBedrockPackages.Support.NO_GAME_SOURCE;
         }
-        File importedApk = version.versionDir == null
-                ? null : new File(version.versionDir, "base.apk.levi");
-        return importedApk != null && importedApk.isFile() && importedApk.length() > 0;
+
+        String packageName = version.packageName == null ? "" : version.packageName.trim();
+        if (!InstalledBedrockPackages.isBedrockPackageName(packageName)) {
+            return InstalledBedrockPackages.Support.NO_GAME_SOURCE;
+        }
+
+        android.content.pm.ApplicationInfo info;
+        try {
+            info = context.getPackageManager().getApplicationInfo(packageName, 0);
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            return InstalledBedrockPackages.Support.PACKAGE_MISSING;
+        } catch (RuntimeException ignored) {
+            return InstalledBedrockPackages.Support.NO_GAME_SOURCE;
+        }
+
+        boolean hasSource = info.sourceDir != null && !info.sourceDir.isEmpty()
+                && new File(info.sourceDir).isFile();
+        boolean hasNativeLibraries = info.nativeLibraryDir != null
+                && new File(info.nativeLibraryDir).isDirectory()
+                && hasSoFiles(new File(info.nativeLibraryDir));
+        String deviceAbi;
+        try {
+            deviceAbi = getRuntimeAbi();
+        } catch (RuntimeException ignored) {
+            deviceAbi = "";
+        }
+        InstalledBedrockPackages.Installed recorded = new InstalledBedrockPackages.Installed(
+                packageName,
+                version.versionCode,
+                packageName,
+                resolvePackageAbi(info.nativeLibraryDir, info.sourceDir, deviceAbi),
+                info.enabled,
+                true,
+                hasSource,
+                hasNativeLibraries);
+        return InstalledBedrockPackages.supportOf(recorded, deviceAbi);
+    }
+
+    /** ABI the package's native libraries were installed for, or "" when it cannot be established. */
+    private static String resolvePackageAbi(String nativeLibDir, String sourceDir, String deviceAbi) {
+        String fromDir = inferNativeAbi(nativeLibDir);
+        if (!fromDir.isEmpty()) return fromDir;
+        // Some install layouts do not put the ABI in the native library path: ask the APK itself.
+        String device = deviceAbi == null ? "" : deviceAbi.trim();
+        if (device.isEmpty() || sourceDir == null || sourceDir.isEmpty()) return "";
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(sourceDir)) {
+            if (zip.getEntry("lib/" + device + "/libminecraftpe.so") != null) return device;
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    private static String inferNativeAbi(String nativeLibDir) {
+        if (nativeLibDir == null) return "";
+        String dir = nativeLibDir.toLowerCase(java.util.Locale.ROOT);
+        if (dir.contains("arm64")) return "arm64-v8a";
+        if (dir.contains("armeabi") || dir.endsWith("/arm") || dir.contains("/arm/")) {
+            return "armeabi-v7a";
+        }
+        if (dir.contains("x86_64")) return "x86_64";
+        if (dir.contains("x86")) return "x86";
+        return "";
+    }
+
+    private static boolean hasSoFiles(File nativeLibDir) {
+        File[] files = nativeLibDir.listFiles();
+        if (files == null) return false;
+        for (File file : files) {
+            if (file.getName().endsWith(".so")) return true;
+        }
+        return false;
+    }
+
+    private static String describePackage(GameVersion version) {
+        if (version == null) return MC_PACKAGE_NAME;
+        if (version.packageName != null && !version.packageName.trim().isEmpty()) {
+            return version.packageName.trim();
+        }
+        return version.directoryName == null ? MC_PACKAGE_NAME : version.directoryName;
+    }
+
+    private static void showNotInstalledDialog(Activity activity, String message) {
+        new org.levimc.launcher.ui.dialogs.CustomAlertDialog(activity)
+                .setTitleText(activity.getString(org.levimc.launcher.R.string.minecraft_not_installed_title))
+                .setMessage(message)
+                .setPositiveButton(activity.getString(org.levimc.launcher.R.string.dialog_positive_ok), null)
+                .show();
     }
 
     public static String getStorageProfileId(GameVersion version) {
         if (version == null) return LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
         if (version.isInstalled) return LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
         return LauncherStorage.sanitizeProfileId(version.directoryName);
+    }
+
+    /**
+     * Profile used for the runtime library cache. Installed builds are keyed by package name so the
+     * official build and a Preview or local build cannot load each other's native libraries, while
+     * installed game data keeps using the shared installed profile.
+     */
+    public static String getRuntimeProfileId(GameVersion version) {
+        if (version == null) return LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
+        if (version.isInstalled) {
+            String packageName = version.packageName == null || version.packageName.trim().isEmpty()
+                    ? MC_PACKAGE_NAME : version.packageName.trim();
+            return LauncherStorage.sanitizeProfileId(packageName);
+        }
+        return getStorageProfileId(version);
     }
 
     private void fillIntentWithStoragePaths(Intent sourceIntent, GameVersion version) {

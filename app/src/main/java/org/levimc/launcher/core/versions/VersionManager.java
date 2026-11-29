@@ -27,7 +27,9 @@ import org.levimc.launcher.util.LauncherStorage;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class VersionManager {
     private static final String PREFS_NAME = "version_manager";
@@ -49,21 +51,18 @@ public class VersionManager {
     private final VersionProfileMetadataStore metadataStore = new VersionProfileMetadataStore();
 
     static boolean isMinecraftPackageName(String packageName) {
-        if (packageName == null || packageName.trim().isEmpty()) return false;
-        String normalized = packageName.trim().toLowerCase(java.util.Locale.ROOT);
-        if (MinecraftLauncher.MC_PACKAGE_NAME.equals(normalized)) return true;
-        // Some locally installed/repacked Bedrock builds retain a Minecraft package prefix.
-        // We do not accept arbitrary packages: the package must identify Minecraft and is
-        // still validated later by Android's enabled/native-source checks.
-        return normalized.startsWith("com.mojang.") && normalized.contains("minecraft");
+        // Listing and launching share one rule, so they cannot disagree about what is Minecraft.
+        return InstalledBedrockPackages.isBedrockPackageName(packageName);
     }
 
     static String normalizeDetectedVersionName(String versionName) {
-        if (versionName == null) return UNKNOWN_VERSION;
-        String normalized = versionName.trim();
-        return normalized.isEmpty() || "null".equalsIgnoreCase(normalized)
-                ? UNKNOWN_VERSION
-                : normalized;
+        return InstalledBedrockPackages.normalizeVersionName(versionName);
+    }
+
+    /** Profile used for an installed package's metadata and runtime library cache. */
+    static String installedProfileId(String packageName) {
+        return LauncherStorage.sanitizeProfileId(
+                safeValue(packageName, LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID));
     }
 
     public interface LibsRepairCallback {
@@ -341,27 +340,36 @@ public class VersionManager {
     }
 
     /**
-     * Resolve the installed Bedrock package without assuming that package enumeration is
-     * available. Android package visibility and some work-profile implementations can make
-     * getInstalledPackages incomplete, so the exact lookup remains the primary path.
+     * Every installed, enabled Bedrock package, not just the first one found: a device may hold the
+     * official build, a Preview build and a local build at the same time, and the user chooses which
+     * one Rabbit Client launches.
+     *
+     * <p>Android package visibility and some work-profile implementations can make
+     * getInstalledPackages incomplete, so exact lookups and the launcher-activity query stay in the
+     * discovery path as well.</p>
      */
-    private PackageInfo findInstalledMinecraftPackage(PackageManager pm) {
-        try {
-            PackageInfo direct = pm.getPackageInfo(
-                    MinecraftLauncher.MC_PACKAGE_NAME,
-                    PackageManager.GET_META_DATA
-            );
-            if (isUsableMinecraftPackage(direct)) return direct;
-        } catch (PackageManager.NameNotFoundException ignored) {
-        } catch (RuntimeException ignored) {
-            // Keep scanning when a vendor PackageManager rejects the direct query.
+    private List<PackageInfo> findInstalledMinecraftPackages(PackageManager pm) {
+        Map<String, PackageInfo> found = new LinkedHashMap<>();
+
+        for (String packageName : new String[]{
+                InstalledBedrockPackages.OFFICIAL_PACKAGE,
+                InstalledBedrockPackages.PREVIEW_PACKAGE}) {
+            try {
+                PackageInfo direct = pm.getPackageInfo(packageName, PackageManager.GET_META_DATA);
+                if (isUsableMinecraftPackage(direct)) found.put(direct.packageName, direct);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            } catch (RuntimeException ignored) {
+                // Keep scanning when a vendor PackageManager rejects the direct query.
+            }
         }
 
         try {
             List<PackageInfo> packages = pm.getInstalledPackages(PackageManager.GET_META_DATA);
             if (packages != null) {
                 for (PackageInfo candidate : packages) {
-                    if (isUsableMinecraftPackage(candidate)) return candidate;
+                    if (isUsableMinecraftPackage(candidate)) {
+                        found.putIfAbsent(candidate.packageName, candidate);
+                    }
                 }
             }
         } catch (RuntimeException ignored) {
@@ -383,7 +391,9 @@ public class VersionManager {
                     if (!isMinecraftPackageName(packageName)) continue;
                     try {
                         PackageInfo candidate = pm.getPackageInfo(packageName, PackageManager.GET_META_DATA);
-                        if (isUsableMinecraftPackage(candidate)) return candidate;
+                        if (isUsableMinecraftPackage(candidate)) {
+                            found.putIfAbsent(candidate.packageName, candidate);
+                        }
                     } catch (PackageManager.NameNotFoundException ignored) {
                         // Visibility can change between the two package queries.
                     }
@@ -392,7 +402,17 @@ public class VersionManager {
         } catch (RuntimeException ignored) {
             // Some vendor package managers reject launcher activity enumeration.
         }
-        return null;
+
+        List<PackageInfo> result = new ArrayList<>(found.values());
+        result.sort((left, right) -> {
+            int byPriority = Integer.compare(
+                    InstalledBedrockPackages.priority(left.packageName),
+                    InstalledBedrockPackages.priority(right.packageName));
+            return byPriority != 0
+                    ? byPriority
+                    : left.packageName.compareToIgnoreCase(right.packageName);
+        });
+        return result;
     }
 
     private boolean isUsableMinecraftPackage(PackageInfo info) {
@@ -406,54 +426,21 @@ public class VersionManager {
     public void loadAllVersions() {
         installedVersions.clear();
         customVersions.clear();
+        // A reload replaces every GameVersion instance: drop the old selection so a stale object can
+        // never point the launch pipeline at a package that is no longer the user's choice.
+        selectedVersion = null;
 
         File baseDir = LauncherStorage.getMinecraftRoot(context);
 
         PackageManager pm = context.getPackageManager();
-        try {
-            PackageInfo pi = findInstalledMinecraftPackage(pm);
-            if (pi == null) throw new PackageManager.NameNotFoundException(MinecraftLauncher.MC_PACKAGE_NAME);
-            File versionDir = getVersionDirForPackage(baseDir, pi.packageName);
-            if (!versionDir.exists()) versionDir.mkdirs();
-            
-            File gamesDir = LauncherStorage.getProfileGameDataDir(context, pi.packageName);
-            if (!gamesDir.exists()) gamesDir.mkdirs();
-
-            CharSequence label = pi.applicationInfo.loadLabel(pm);
-            String appLabel = label == null ? "Minecraft" : label.toString().trim();
-            if (appLabel.isEmpty()) appLabel = "Minecraft";
-            String detectedVersionName = normalizeDetectedVersionName(pi.versionName);
-            boolean hasSoFiles = hasSoFilesInDir(new File(pi.applicationInfo.nativeLibraryDir));
-            VersionProfileMetadata metadata = loadMetadata(
-                    LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID,
-                    VersionProfileMetadataStore.Defaults.installed(pi.packageName, detectedVersionName)
-            );
-            syncInstalledMetadata(pi.packageName, detectedVersionName, metadata);
-            String versionName = safeValue(metadata.versionName, detectedVersionName);
-            String displayBaseName = safeValue(metadata.displayName, appLabel);
-            String displayName = displayBaseName + " (" + versionName + ")";
-
-            GameVersion gv = new GameVersion(
-                    metadata.directoryName,
-                    displayName,
-                    versionName,
-                    versionDir,
-                    true,
-                    pi.packageName,
-                    "unknown"
-            );
-
-            gv.needsRepair = false;
-            if (!hasSoFiles) {
-                gv.isExtractFalse = true;
+        List<PackageInfo> installedPackages = findInstalledMinecraftPackages(pm);
+        boolean multipleInstalledPackages = installedPackages.size() > 1;
+        for (PackageInfo pi : installedPackages) {
+            try {
+                installedVersions.add(createInstalledVersion(pm, baseDir, pi, multipleInstalledPackages));
+            } catch (RuntimeException ignored) {
+                // One unreadable package must not hide the other installed builds.
             }
-
-            gv.abiList = inferAbiFromNativeLibDir(pi.applicationInfo.nativeLibraryDir, gv);
-            gv.versionIsolation = metadata.versionIsolation;
-            gv.launchVertically = metadata.launchVertically;
-
-            installedVersions.add(gv);
-        } catch (PackageManager.NameNotFoundException ignored) {
         }
 
         File[] dirs = baseDir.listFiles(File::isDirectory);
@@ -470,11 +457,80 @@ public class VersionManager {
             }
         }
         restoreSelectedVersion();
+        if (selectedVersion == null) {
+            // Keep a valid selection after a reload: the exact package when it is still installed,
+            // otherwise the highest-priority installed build.
+            if (!installedVersions.isEmpty()) {
+                selectVersion(installedVersions.get(0));
+            } else if (!customVersions.isEmpty()) {
+                selectVersion(customVersions.get(0));
+            }
+        }
+    }
+
+    /**
+     * Builds the launchable profile for one installed package. The directory name is the package
+     * name, so each installed Bedrock build keeps its own metadata and runtime library cache while
+     * game data stays where the shared installed profile already put it.
+     */
+    @NonNull
+    private GameVersion createInstalledVersion(
+            PackageManager pm,
+            File baseDir,
+            PackageInfo pi,
+            boolean qualifyWithPackage
+    ) {
+        String packageName = pi.packageName;
+        File versionDir = getVersionDirForPackage(baseDir, packageName);
+        if (!versionDir.exists()) versionDir.mkdirs();
+
+        File gamesDir = LauncherStorage.getProfileGameDataDir(context, packageName);
+        if (!gamesDir.exists()) gamesDir.mkdirs();
+
+        CharSequence label = pi.applicationInfo.loadLabel(pm);
+        String appLabel = label == null ? "Minecraft" : label.toString().trim();
+        if (appLabel.isEmpty()) appLabel = "Minecraft";
+        String detectedVersionName = normalizeDetectedVersionName(pi.versionName);
+        String nativeLibDir = pi.applicationInfo.nativeLibraryDir;
+        boolean hasSoFiles = nativeLibDir != null && hasSoFilesInDir(new File(nativeLibDir));
+        VersionProfileMetadata metadata = loadMetadata(
+                installedProfileId(packageName),
+                VersionProfileMetadataStore.Defaults.installed(packageName, detectedVersionName)
+        );
+        syncInstalledMetadata(packageName, detectedVersionName, metadata);
+        String versionName = safeValue(metadata.versionName, detectedVersionName);
+        String displayBaseName = safeValue(metadata.displayName, appLabel);
+        String displayName = displayBaseName + " (" + versionName + ")";
+        if (qualifyWithPackage && !packageName.equalsIgnoreCase(displayBaseName)) {
+            // Several Bedrock builds may share the label "Minecraft"; the package tells them apart.
+            displayName = displayName + " \u00b7 " + packageName;
+        }
+
+        GameVersion gv = new GameVersion(
+                packageName,
+                displayName,
+                versionName,
+                versionDir,
+                true,
+                packageName,
+                "unknown"
+        );
+
+        gv.needsRepair = false;
+        if (!hasSoFiles) {
+            gv.isExtractFalse = true;
+        }
+
+        gv.abiList = inferAbiFromNativeLibDir(nativeLibDir, gv);
+        gv.versionIsolation = metadata.versionIsolation;
+        gv.launchVertically = metadata.launchVertically;
+        return gv;
     }
 
     private void syncInstalledMetadata(String packageName, String versionName, VersionProfileMetadata metadata) {
-        boolean needsSync = !LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID.equals(metadata.profileId)
-                || !LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID.equals(metadata.directoryName)
+        String profileId = installedProfileId(packageName);
+        boolean needsSync = !profileId.equals(metadata.profileId)
+                || !profileId.equals(metadata.directoryName)
                 || !safeValue(metadata.versionName, "").equals(versionName)
                 || !metadata.installed
                 || !safeValue(metadata.packageName, "").equals(packageName);
@@ -482,13 +538,13 @@ public class VersionManager {
             return;
         }
         try {
-            File metadataDir = LauncherStorage.getProfileMetadataDir(context, LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID);
+            File metadataDir = LauncherStorage.getProfileMetadataDir(context, profileId);
             metadataStore.update(
                     metadataDir,
                     VersionProfileMetadataStore.Defaults.installed(packageName, versionName),
                     current -> {
-                        current.profileId = LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
-                        current.directoryName = LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
+                        current.profileId = profileId;
+                        current.directoryName = profileId;
                         current.versionName = versionName;
                         current.installed = true;
                         current.packageName = packageName;
@@ -500,8 +556,8 @@ public class VersionManager {
                     }
             );
         } catch (IOException ignored) {
-            metadata.profileId = LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
-            metadata.directoryName = LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
+            metadata.profileId = profileId;
+            metadata.directoryName = profileId;
             metadata.versionName = versionName;
             metadata.installed = true;
             metadata.packageName = packageName;
@@ -682,7 +738,7 @@ public class VersionManager {
 
     private String getMetadataDirectoryName(GameVersion version) {
         if (version == null) return LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID;
-        return version.isInstalled ? LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID : version.directoryName;
+        return version.isInstalled ? installedProfileId(version.packageName) : version.directoryName;
     }
 
     private interface GameVersionMutator {
@@ -691,8 +747,10 @@ public class VersionManager {
 
     private void restoreSelectedVersion() {
         String type = prefs.getString(KEY_SELECTED_TYPE, null);
+        selectedVersion = null;
         if (type != null) {
             if (type.equals("installed")) {
+                // Restore the exact package the user chose, never merely the first detected build.
                 String pkg = prefs.getString(KEY_SELECTED_PACKAGE, null);
                 for (GameVersion gv : installedVersions) {
                     if (gv.packageName != null && gv.packageName.equals(pkg)) {
@@ -715,6 +773,20 @@ public class VersionManager {
 
     public List<GameVersion> getInstalledVersions() {
         return installedVersions;
+    }
+
+    /** Whether at least one enabled Minecraft Bedrock package is installed on this device. */
+    public boolean hasInstalledMinecraft() {
+        return !installedVersions.isEmpty();
+    }
+
+    /** The installed profile for an exact package name, or {@code null} when it is not installed. */
+    public GameVersion findInstalledVersion(String packageName) {
+        if (packageName == null) return null;
+        for (GameVersion gv : installedVersions) {
+            if (packageName.equals(gv.packageName)) return gv;
+        }
+        return null;
     }
 
     public List<GameVersion> getCustomVersions() {

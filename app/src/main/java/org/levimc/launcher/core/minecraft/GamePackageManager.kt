@@ -32,10 +32,10 @@ class GamePackageManager private constructor(
     private val applicationInfo: ApplicationInfo
 
     private val knownPackages = buildList {
-        add(MinecraftLauncher.MC_PACKAGE_NAME)
-        version?.packageName
-            ?.takeIf { it.isNotBlank() && it != MinecraftLauncher.MC_PACKAGE_NAME }
-            ?.let(::add)
+        // The selected package comes first: a device can hold several Bedrock builds and this
+        // manager must never prepare a different one than the user chose.
+        version?.packageName?.takeIf { it.isNotBlank() }?.let(::add)
+        if (none { it == MinecraftLauncher.MC_PACKAGE_NAME }) add(MinecraftLauncher.MC_PACKAGE_NAME)
     }
 
     private val gameVersionName = version?.versionCode?.takeIf { it.isNotBlank() } ?: try {
@@ -76,7 +76,8 @@ class GamePackageManager private constructor(
     init {
         report("GamePackageManager init started")
         val packageName = detectGamePackage() ?: throw IllegalStateException(
-            "Minecraft package not found: ${knownPackages.joinToString()}. Install or import a readable Bedrock APK and rescan Instances."
+            "Selected Minecraft package not found: ${knownPackages.joinToString()}. " +
+                "Minecraft Not Installed — Please install Minecraft before using Rabbit Client."
         )
         report("Detected Minecraft package: $packageName")
         packageContext = context.createPackageContext(
@@ -101,6 +102,12 @@ class GamePackageManager private constructor(
     }
 
     private fun detectGamePackage(): String? {
+        val requested = version?.packageName?.takeIf { it.isNotBlank() }
+        if (requested != null) {
+            // Only the exact package the user selected is acceptable here; substituting another
+            // installed Bedrock build would launch (and prepare libraries for) the wrong game.
+            return requested.takeIf { isPackageInstalled(it) }
+        }
         return knownPackages.firstOrNull { isPackageInstalled(it) }
     }
 
@@ -114,11 +121,7 @@ class GamePackageManager private constructor(
     }
 
     private fun resolveNativeLibDir(): String {
-        val profileId = if (version != null) {
-            MinecraftLauncher.getStorageProfileId(version)
-        } else {
-            LauncherStorage.INSTALLED_MINECRAFT_PROFILE_ID
-        }
+        val profileId = MinecraftLauncher.getRuntimeProfileId(version)
         val cacheLibDir = MinecraftLauncher.getRuntimeLibAbiDir(context, profileId, getDeviceAbi())
         cacheLibDir.mkdirs()
         return cacheLibDir.absolutePath

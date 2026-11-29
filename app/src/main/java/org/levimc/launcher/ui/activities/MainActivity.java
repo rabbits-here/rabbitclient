@@ -919,11 +919,22 @@ import okhttp3.OkHttpClient;
         if (version == null) {
             trace.warning("Launch cancelled", "No version selected");
             setLaunchEnabled(true);
-            new CustomAlertDialog(this)
-                    .setTitleText(getString(R.string.dialog_title_no_version))
-                    .setMessage(getString(R.string.dialog_message_no_version))
-                    .setPositiveButton(getString(R.string.dialog_positive_ok), null)
-                    .show();
+            boolean hasInstalledMinecraft = versionManager != null && versionManager.hasInstalledMinecraft();
+            boolean hasOtherProfiles = versionManager != null && !versionManager.getCustomVersions().isEmpty();
+            if (!hasInstalledMinecraft && !hasOtherProfiles) {
+                // Nothing to launch because Minecraft itself is not on the device.
+                new CustomAlertDialog(this)
+                        .setTitleText(getString(R.string.minecraft_not_installed_title))
+                        .setMessage(getString(R.string.minecraft_not_installed_required))
+                        .setPositiveButton(getString(R.string.dialog_positive_ok), null)
+                        .show();
+            } else {
+                new CustomAlertDialog(this)
+                        .setTitleText(getString(R.string.dialog_title_no_version))
+                        .setMessage(getString(R.string.dialog_message_no_version))
+                        .setPositiveButton(getString(R.string.dialog_positive_ok), null)
+                        .show();
+            }
             return;
         }
 

@@ -20,14 +20,12 @@ public class PlayStoreValidationDialog {
                 .show();
     }
 
+    /** Minecraft must already be installed: Rabbit Client does not install, download or import it. */
     public static void showNotInstalledDialog(Context context) {
         new CustomAlertDialog(context)
                 .setTitleText(context.getString(R.string.minecraft_not_installed_title))
-                .setMessage(context.getString(R.string.minecraft_not_installed_message))
-                .setPositiveButton(context.getString(R.string.install_minecraft), v -> {
-                    openPlayStore(context);
-                })
-                .setNegativeButton(context.getString(R.string.cancel), null)
+                .setMessage(context.getString(R.string.minecraft_not_installed_required))
+                .setPositiveButton(context.getString(R.string.dialog_positive_ok), null)
                 .show();
     }
 
