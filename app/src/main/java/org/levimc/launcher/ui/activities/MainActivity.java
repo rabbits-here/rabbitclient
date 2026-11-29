@@ -831,6 +831,13 @@ import okhttp3.OkHttpClient;
     }
 
     private void initMiscellaneousSection() {
+        String buildName = org.levimc.launcher.BuildConfig.VERSION_NAME;
+        binding.homeWhatsNewLabel.setText(TextUtils.isEmpty(buildName) || "unknown".equals(buildName)
+                ? getString(R.string.home_whats_new)
+                : getString(R.string.home_whats_new_version, buildName));
+        binding.homeFullChangelog.setOnClickListener(v -> ChangelogManager.showIfNeeded(this, () -> { }));
+        binding.homeReadAnnouncement.setOnClickListener(v -> startActivity(new Intent(this, NewsActivity.class)));
+
         binding.miscCurseforgeRow.setOnClickListener(v -> startActivity(new Intent(this, CurseForgeActivity.class)));
         binding.miscPkgRow.setOnClickListener(v -> startActivity(org.levimc.launcher.ui.packages.PackagesActivity.intent(
                 this, versionManager != null ? versionManager.getSelectedVersion() : null, null)));
@@ -842,7 +849,7 @@ import okhttp3.OkHttpClient;
         int accent = UiKit.accent(this);
         int onAccent = ThemePalette.onAccent(accent);
         GradientDrawable launchFill = new GradientDrawable();
-        launchFill.setCornerRadius(UiKit.dp(this, 14));
+        launchFill.setCornerRadius(UiKit.dp(this, 25));
         launchFill.setColor(accent);
         binding.homeLaunchGroup.setBackground(launchFill);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
