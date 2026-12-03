@@ -12,3 +12,9 @@ endif()
 add_subdirectory(preloader)
 add_subdirectory(libHttpClient/Build/libHttpClient.Android)
 add_subdirectory(worldtools)
+# Supplies the Discord Social SDK C ABI that libgxcore.so imports. The official
+# Android SDK artifact is Discord's proprietary download and is not part of this
+# repository, so this local implementation answers every entry point with the
+# "no Discord client available" result. That keeps libgxcore.so loadable, which is
+# what native image preparation needs before Minecraft can start.
+add_subdirectory(discordrpc)
