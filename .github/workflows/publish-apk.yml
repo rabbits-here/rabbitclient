@@ -1,0 +1,70 @@
+name: Publish Downloadable APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-apk
+  cancel-in-progress: true
+
+jobs:
+  publish-apk:
+    name: Build debug APK and publish it as a release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 cmake;3.22.1 ndk;28.2.13676358'
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Provide CI-only Google Services configuration
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"000000000000","project_id":"rabbit-client-ci","storage_bucket":"rabbit-client-ci.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:android0000000000000000000000","android_client_info":{"package_name":"org.rabbit.client"}},"oauth_client":[],"api_key":[{"current_key":"AIzaSyCIOnlyPlaceholderKey"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
+          JSON
+
+      - name: Assemble debug APK
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
+        run: ./gradlew :app:assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug
+
+      - name: Stage APK for the release
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/app-debug.apk release-assets/RabbitClient-debug.apk
+          ls -l release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Rabbit Client - latest debug build
+          prerelease: true
+          draft: false
+          files: release-assets/RabbitClient-debug.apk
+          body: |
+            Automatically built debug APK from `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            Download: `RabbitClient-debug.apk` below. This release is replaced on every push to `main`.
+          token: ${{ secrets.GITHUB_TOKEN }}
