@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game_download_title">Downloads</string>
+    <string name="game_download_subtitle">Import an APK or install a downloaded build</string>
     <string name="game_download_subtitle_signed_out">Google Play not connected</string>
     <string name="game_download_subtitle_signed_in">Google Play connected</string>
     <string name="game_download_google_sign_in">Sign in with Google</string>

@@ -60,9 +60,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class GameDownloadActivity extends BaseActivity implements GameDownloads.Listener {
-    private static final int SOURCE_PLAY = 0;
-    private static final int SOURCE_VERSIONS = 1;
-    private static final int SOURCE_DOWNLOADED = 2;
+    private static final int SOURCE_VERSIONS = 0;
+    private static final int SOURCE_DOWNLOADED = 1;
+    /** Google Play browsing was removed from this screen; kept so old saved state still resolves. */
+    private static final int SOURCE_PLAY = 2;
     private static final int TYPE_ALL = 0;
     private static final int TYPE_RELEASE = 1;
     private static final int TYPE_BETA = 2;
@@ -87,12 +88,10 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     private VersionCatalog versionCatalog;
     private PersonalizationManager personalization;
     private ApkImportManager apkImportManager;
-    private ActivityResultLauncher<Intent> googleLoginLauncher;
     private ActivityResultLauncher<Intent> apkImportLauncher;
     private TextView subtitle;
     private TextView status;
     private TextView count;
-    private MaterialButton accountButton;
     private MaterialButton refreshButton;
     private MaterialButton filterButton;
     private EditText search;
@@ -141,9 +140,8 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         versionCatalog = new VersionCatalog(this);
         personalization = new PersonalizationManager(this);
         if (savedInstanceState != null) {
-            int restored = savedInstanceState.containsKey(STATE_SOURCE) ? savedInstanceState.getInt(STATE_SOURCE, SOURCE_PLAY)
-                    : savedInstanceState.getInt("download_source", SOURCE_PLAY) == 1 ? SOURCE_DOWNLOADED : SOURCE_PLAY;
-            sourceMode = restored >= SOURCE_PLAY && restored <= SOURCE_DOWNLOADED ? restored : SOURCE_PLAY;
+            int restored = savedInstanceState.getInt(STATE_SOURCE, SOURCE_VERSIONS);
+            sourceMode = restored == SOURCE_DOWNLOADED ? SOURCE_DOWNLOADED : SOURCE_VERSIONS;
             typeFilter = clampFilter(savedInstanceState.getInt(STATE_TYPE, TYPE_ALL));
             statusFilter = clampFilter(savedInstanceState.getInt(STATE_STATUS, STATUS_ALL));
         }
@@ -155,14 +153,9 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         });
         apkImportLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
                 result -> apkImportManager.handleActivityResult(result.getResultCode(), result.getData()));
-        googleLoginLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-            syncAccount(true);
-        });
-
         subtitle = findViewById(R.id.game_download_subtitle);
         status = findViewById(R.id.game_download_status);
         count = findViewById(R.id.game_download_count);
-        accountButton = findViewById(R.id.game_download_account);
         refreshButton = findViewById(R.id.game_download_refresh);
         filterButton = findViewById(R.id.game_download_filters);
         search = findViewById(R.id.game_download_search);
@@ -185,7 +178,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         recycler.setAdapter(adapter);
 
         sources.setEqualWidth(false);
-        sources.setItems(getString(R.string.game_download_source_play), getString(R.string.game_download_source_versions),
+        sources.setItems(getString(R.string.game_download_source_versions),
                 getString(R.string.game_download_source_local));
         sources.setSelectedIndex(sourceMode, false);
         sources.setOnSegmentSelectedListener(index -> {
@@ -193,14 +186,9 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             applyFilters();
             if (sourceMode == SOURCE_VERSIONS && !historyLoaded) refreshHistory();
         });
-        accountButton.setOnClickListener(v -> onAccountClicked());
         refreshButton.setOnClickListener(v -> reload());
         filterButton.setOnClickListener(this::showFilters);
         findViewById(R.id.game_download_import_apk).setOnClickListener(v -> importApk());
-        MaterialButton byCode = findViewById(R.id.game_download_by_code);
-        if (getResources().getConfiguration().screenWidthDp >= 600) byCode.setText(R.string.game_download_code_short);
-        byCode.setOnClickListener(v -> showVersionCodeDialog());
-        TooltipCompat.setTooltipText(byCode, getString(R.string.game_download_by_code));
         TooltipCompat.setTooltipText(refreshButton, getString(R.string.game_download_refresh));
         versionSource.setOnClickListener(v -> {
             try {
@@ -211,9 +199,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         });
         TooltipCompat.setTooltipText(versionSource, getString(R.string.game_download_version_source));
         emptyAction.setOnClickListener(v -> onEmptyAction());
-        betaSwitch.setOnCheckedChangeListener((button, checked) -> {
-            if (!updatingBetaSwitch) setBetaChannel(checked);
-        });
         search.setSaveEnabled(false);
         search.addTextChangedListener(SimpleTextWatcher.after(s -> applyFilters()));
         search.setOnEditorActionListener((v, actionId, event) -> {
@@ -324,60 +309,15 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             betaSwitch.setChecked(false);
             updatingBetaSwitch = false;
         }
-        subtitle.setText(signedIn ? R.string.game_download_subtitle_signed_in : R.string.game_download_subtitle_signed_out);
-        int accountLabel = signedIn ? R.string.game_download_sign_out : R.string.game_download_google_sign_in;
-        accountButton.setContentDescription(getString(accountLabel));
-        TooltipCompat.setTooltipText(accountButton, getString(accountLabel));
-        accountButton.setText(signedIn ? R.string.game_download_sign_out : R.string.game_download_sign_in_short);
-        accountButton.setIconPadding(Math.round(UiKit.dp(this, signedIn ? 0 : 6)));
-        int padding = Math.round(UiKit.dp(this, 12));
-        accountButton.setPaddingRelative(padding, 0, padding, 0);
-        if (signedIn) {
-            accountButton.setIcon(null);
-            applySecondary(accountButton);
-            accountButton.setBackgroundTintList(ColorStateList.valueOf(android.graphics.Color.TRANSPARENT));
-            accountButton.setStrokeColor(ColorStateList.valueOf(UiKit.alpha(getColor(R.color.text_secondary), 100)));
-            accountButton.setStrokeWidth(Math.max(1, Math.round(UiKit.dp(this, 1))));
-        } else {
-            accountButton.setIconResource(R.drawable.ic_ui_person);
-            accountButton.setStrokeWidth(0);
-            UiKit.applyPrimary(accountButton);
-        }
+        subtitle.setText(R.string.game_download_subtitle);
         applyFilters();
         if (changed) loadLocal();
-        if (checkRemote && signedIn && !remoteChecked) refreshFromPlay();
-    }
-
-    private void onAccountClicked() {
-        syncAccount(false);
-        if (!signedIn) {
-            googleLoginLauncher.launch(new Intent(this, GoogleLoginActivity.class));
-            return;
-        }
-        new CustomAlertDialog(this)
-                .setTitleText(getString(R.string.game_download_google_account))
-                .setMessage(getString(R.string.game_download_sign_out_message))
-                .setPositiveButton(getString(R.string.game_download_sign_out), v -> {
-                    PlayClient.signOut(this);
-                    syncAccount(false);
-                })
-                .setNegativeButton(getString(R.string.cancel), null)
-                .show();
-    }
-
-    private boolean requireSignIn() {
-        syncAccount(false);
-        if (signedIn) return true;
-        Toast.makeText(this, R.string.game_download_sign_in_required, Toast.LENGTH_SHORT).show();
-        googleLoginLauncher.launch(new Intent(this, GoogleLoginActivity.class));
-        return false;
     }
 
     private void reload() {
         syncAccount(false);
         loadLocal();
         if (sourceMode == SOURCE_VERSIONS) refreshHistory();
-        else if (sourceMode == SOURCE_PLAY && signedIn) refreshFromPlay();
     }
 
     private void refreshHistory() {
@@ -467,97 +407,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         catalog.clear();
         catalog.addAll(merged.values());
         catalog.sort(GameRelease::compareNewestFirst);
-    }
-
-    private void refreshFromPlay() {
-        if (!signedIn || refreshing || changingBeta || disposed) return;
-        refreshing = true;
-        catalogError = null;
-        int request = ++catalogRequest;
-        long generation = accountGeneration;
-        updateState();
-        networkExecutor.execute(() -> {
-            PlayClient.AppDetails result = null;
-            PlayException problem = null;
-            try {
-                result = new PlayClient(getApplicationContext()).details(GameDownloads.MINECRAFT_PACKAGE);
-                GameRelease release = result.versionCode > 0
-                        ? new GameRelease(result.versionCode, result.versionName, result.downloadSize, System.currentTimeMillis())
-                        : null;
-                if (!downloads.rememberListing(release, result.offerType, generation)) {
-                    throw new PlayException(PlayException.Kind.UNAUTHORIZED, "Google Play session changed");
-                }
-            } catch (PlayException error) {
-                problem = error;
-            }
-            PlayClient.AppDetails details = result;
-            PlayException error = problem;
-            runOnUiThread(() -> {
-                if (!current(generation) || request != catalogRequest) return;
-                refreshing = false;
-                remoteChecked = true;
-                if (error != null && error.kind == PlayException.Kind.UNAUTHORIZED) {
-                    PlayClient.signOut(this);
-                    syncAccount(false);
-                    catalogError = describe(error);
-                    updateState();
-                    return;
-                }
-                if (details != null) {
-                    latestVersionCode = details.versionCode;
-                    catalogError = details.versionCode > 0 ? null : getString(R.string.download_ui_no_version_for_device);
-                    updateBetaSwitch(details);
-                } else {
-                    catalogError = describe(error);
-                }
-                loadLocal();
-            });
-        });
-    }
-
-    private void updateBetaSwitch(PlayClient.AppDetails details) {
-        betaAvailable = details.testingProgramAvailable || details.testingProgramSubscribed;
-        betaRow.setVisibility(sourceMode == SOURCE_PLAY && betaAvailable ? View.VISIBLE : View.GONE);
-        updatingBetaSwitch = true;
-        betaSwitch.setChecked(details.testingProgramSubscribed);
-        updatingBetaSwitch = false;
-    }
-
-    private void setBetaChannel(boolean join) {
-        if (!requireSignIn() || changingBeta) return;
-        changingBeta = true;
-        refreshing = false;
-        catalogRequest++;
-        long generation = accountGeneration;
-        betaSwitch.setEnabled(false);
-        updateState();
-        networkExecutor.execute(() -> {
-            boolean changed = false;
-            String message;
-            try {
-                changed = new PlayClient(getApplicationContext()).setTestingProgram(GameDownloads.MINECRAFT_PACKAGE, join);
-                message = getString(changed
-                        ? (join ? R.string.game_download_beta_joined : R.string.game_download_beta_left)
-                        : R.string.game_download_beta_failed);
-            } catch (PlayException error) {
-                message = describe(error);
-            }
-            boolean success = changed;
-            String result = message;
-            runOnUiThread(() -> {
-                if (!current(generation)) return;
-                changingBeta = false;
-                betaSwitch.setEnabled(true);
-                if (!success) {
-                    updatingBetaSwitch = true;
-                    betaSwitch.setChecked(!join);
-                    updatingBetaSwitch = false;
-                }
-                Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-                remoteChecked = false;
-                refreshFromPlay();
-            });
-        });
     }
 
     private void refreshInstalled() {
@@ -679,8 +528,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     }
 
     private void onEmptyAction() {
-        if (sourceMode == SOURCE_PLAY && !signedIn) onAccountClicked();
-        else if (hasFilters()) resetFilters();
+        if (hasFilters()) resetFilters();
         else if (sourceMode != SOURCE_DOWNLOADED) reload();
     }
 
@@ -698,53 +546,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             case NETWORK: return getString(R.string.game_download_error_network);
             default: return getString(R.string.game_download_error_generic);
         }
-    }
-
-    private void showVersionCodeDialog() {
-        if (!requireSignIn()) return;
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setHint(R.string.game_download_by_code_hint);
-        input.setSingleLine(true);
-        input.setTextColor(getColor(R.color.text_primary));
-        input.setHintTextColor(getColor(R.color.text_secondary));
-        FrameLayout container = new FrameLayout(this);
-        int padding = Math.round(UiKit.dp(this, 4));
-        container.setPadding(padding, padding, padding, padding);
-        container.addView(input);
-        CustomAlertDialog dialog = new CustomAlertDialog(this)
-                .setTitleText(getString(R.string.game_download_by_code))
-                .setIconResource(R.drawable.ic_ui_code)
-                .setMessage(getString(R.string.game_download_by_code_message))
-                .setCustomView(container)
-                .setPositiveButton(getString(R.string.game_download_download), null)
-                .setNegativeButton(getString(R.string.cancel), null);
-        dialog.show();
-        dialog.getPositiveButton().setOnClickListener(v -> {
-            long code;
-            try {
-                code = Long.parseLong(input.getText().toString().trim());
-                if (code <= 0) throw new NumberFormatException();
-            } catch (NumberFormatException error) {
-                input.setError(getString(R.string.game_download_by_code_invalid));
-                return;
-            }
-            if (!requireSignIn()) return;
-            dialog.dismiss();
-            resetFilters();
-            startDownload(code, null);
-        });
-    }
-
-    private void startDownload(long code, String name) {
-        if (!requireSignIn()) return;
-        if (sourceMode == SOURCE_DOWNLOADED) {
-            sourceMode = SOURCE_PLAY;
-            sources.setSelectedIndex(sourceMode, false);
-        }
-        downloads.start(code, name);
-        mergeTasks();
-        applyFilters();
     }
 
     private void install(GameRelease release) {
@@ -888,6 +689,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             progressRow.setVisibility(active ? View.VISIBLE : View.GONE);
             error.setVisibility(failed ? View.VISIBLE : View.GONE);
             menu.setVisibility(!active && (item != null || failed) ? View.VISIBLE : View.GONE);
+            action.setVisibility(active || item != null ? View.VISIBLE : View.GONE);
             action.setEnabled(true);
             if (active) {
                 bindProgress(task);
@@ -898,23 +700,16 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
                 action.setText(R.string.install);
                 UiKit.applyPrimary(action);
                 action.setOnClickListener(v -> install(shown));
-            } else {
-                action.setText(!signedIn ? R.string.game_download_sign_in_short
-                        : failed ? R.string.game_download_retry : R.string.game_download_download);
-                UiKit.applyPrimary(action);
-                action.setOnClickListener(v -> startDownload(release.versionCode, versionName));
             }
             if (failed) error.setText(describe(new PlayException(task.errorKind != null ? task.errorKind : PlayException.Kind.UNKNOWN, "")));
             menu.setOnClickListener(v -> {
                 LauncherPopup actions = new LauncherPopup(menu);
                 if (item != null) {
-                    if (signedIn) actions.action(1, getString(R.string.game_download_redownload), R.drawable.ic_ui_download);
                     actions.action(2, getString(R.string.delete), R.drawable.ic_ui_delete);
                 }
                 if (failed) actions.action(3, getString(R.string.game_download_dismiss_error), R.drawable.ic_close);
                 actions.onSelect(id -> {
-                    if (id == 1) startDownload(release.versionCode, versionName);
-                    else if (id == 2) confirmDelete(shown);
+                    if (id == 2) confirmDelete(shown);
                     else if (id == 3) {
                         downloads.dismiss(release.versionCode);
                         loadLocal();

@@ -30,6 +30,11 @@ public class CurseForgeClient {
     private static final String BASE_URL = "https://api.curseforge.com";
     private static final String API_KEY = BuildConfig.CURSEFORGE_API_KEY;
 
+    /** True when this build carries a CurseForge API key; the page shows a setup notice otherwise. */
+    public static boolean isConfigured() {
+        return API_KEY != null && !API_KEY.trim().isEmpty();
+    }
+
     public static final int GAME_ID_MINECRAFT = 78022;
 
     public static final String SORT_POPULARITY = "2";

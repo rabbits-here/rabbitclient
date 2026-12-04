@@ -201,6 +201,7 @@ public class CurseForgeActivity extends BaseActivity {
     }
 
     private void loadGameVersions() {
+        if (!CurseForgeClient.isConfigured()) return;
         client.getGameVersions(new CurseForgeClient.CurseForgeCallback<List<String>>() {
             @Override
             public void onSuccess(List<String> result) {
@@ -226,6 +227,12 @@ public class CurseForgeActivity extends BaseActivity {
     }
 
     private void loadContent() {
+        if (!CurseForgeClient.isConfigured()) {
+            loadingProgress.setVisibility(View.GONE);
+            recyclerView.setVisibility(View.GONE);
+            showEmpty(getString(R.string.catalog_cf_needs_setup), false);
+            return;
+        }
         String query = searchBox.getText().toString().trim();
         Category category = currentCategory;
         String version = currentVersion;

@@ -103,7 +103,7 @@
                         android:layout_height="44dp"
                         android:background="@drawable/misc_bg_avatar"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/ic_qa_account" />
+                        android:src="@drawable/rabbit_avatar" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -196,98 +196,6 @@
                     </LinearLayout>
                 </HorizontalScrollView>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginBottom="2dp"
-                    android:background="@color/divider" />
-
-                <!-- Android maintainer -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:gravity="center_vertical"
-                    android:minHeight="0dp"
-                    android:orientation="horizontal">
-
-                    <com.microsoft.xbox.idp.toolkit.CircleImageView
-                        android:id="@+id/maintainer_avatar"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/misc_bg_avatar"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_qa_account" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="@font/misans"
-                                android:text="MrPokeG"
-                                android:textColor="@color/text_primary"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/maintainer_badge"
-                                style="@style/Widget.Levi.Tag.Accent"
-                                android:layout_width="wrap_content"
-                                android:layout_height="18dp"
-                                android:layout_marginStart="8dp"
-                                android:gravity="center"
-                                android:paddingStart="8dp"
-                                android:paddingTop="0dp"
-                                android:paddingEnd="8dp"
-                                android:paddingBottom="0dp"
-                                android:text="@string/maintainer"
-                                android:textSize="9sp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/misc_about_maintainer_role"
-                            android:textAppearance="@style/TextAppearance.Levi.Caption" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Maintainer links -->
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_youtube_maintainer"
-                    style="@style/Widget.Levi.Button.Secondary"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:minHeight="0dp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="@string/youtube"
-                    android:textSize="11sp"
-                    app:cornerRadius="14dp"
-                    app:iconPadding="6dp"
-                    app:iconSize="16dp"
-                    app:icon="@drawable/ic_youtube" />
-                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -342,54 +250,6 @@
                     android:textAppearance="@style/TextAppearance.Levi.Body"
                 android:textSize="12sp" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:gravity="center_vertical"
-                    android:minHeight="0dp"
-                    android:orientation="horizontal">
-
-                    <FrameLayout
-                        android:id="@+id/about_rhymc_chip"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_ui_icon_chip">
-
-                        <ImageView
-                            android:id="@+id/about_rhymc_icon"
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:layout_gravity="center"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_ui_server" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:fontFamily="@font/misans"
-                        android:text="@string/misc_about_rhymc"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_rhymc_website"
-                        style="@style/Widget.Levi.Button.Ghost"
-                        android:layout_width="wrap_content"
-                        android:layout_height="28dp"
-                            android:minHeight="0dp"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                        android:text="@string/misc_about_website"
-                        android:textSize="11sp"
-                            app:cornerRadius="14dp"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp" />
-                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
