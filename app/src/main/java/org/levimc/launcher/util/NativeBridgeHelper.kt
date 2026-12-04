@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import java.io.File
 import org.json.JSONObject
 import org.levimc.launcher.core.minecraft.LauncherApplication
 import androidx.core.content.edit
@@ -14,12 +16,27 @@ import androidx.annotation.Keep
 
 @Keep
 object NativeBridgeHelper {
+    private const val TAG = "GxCore"
+
     @Volatile
     private var gxcoreLoaded = false
+
+    @Volatile
+    private var lastLoadError: String? = null
 
     @JvmStatic
     fun getAppContext(): Context {
         return LauncherApplication.context
+    }
+
+    /**
+     * Why the last [ensureGxCoreLoaded] attempt failed, or null when gxcore is loaded.
+     * The loader used to swallow this, which made every native problem look like the same
+     * "Failed to load native image preparation" line in the launch log.
+     */
+    @JvmStatic
+    fun gxCoreLoadError(): String? {
+        return lastLoadError
     }
 
     @JvmStatic
@@ -31,15 +48,47 @@ object NativeBridgeHelper {
             if (gxcoreLoaded) {
                 true
             } else {
-                try {
-                    System.loadLibrary("gxcore")
+                val failure = loadGxCore()
+                if (failure == null) {
                     gxcoreLoaded = true
+                    lastLoadError = null
                     true
-                } catch (_: Throwable) {
+                } else {
+                    lastLoadError = failure
+                    Log.e(TAG, "Unable to load gxcore: $failure")
                     false
                 }
             }
         }
+    }
+
+    private fun loadGxCore(): String? {
+        try {
+            System.loadLibrary("gxcore")
+            return null
+        } catch (error: Throwable) {
+            val libraryError = describe(error)
+            val installed = try {
+                File(LauncherApplication.context.applicationInfo.nativeLibraryDir, "libgxcore.so")
+            } catch (_: Throwable) {
+                return libraryError
+            }
+            if (!installed.isFile) {
+                return libraryError
+            }
+            return try {
+                @Suppress("UnsafeDynamicallyLoadedCode")
+                System.load(installed.absolutePath)
+                null
+            } catch (fallbackError: Throwable) {
+                "$libraryError / ${describe(fallbackError)}"
+            }
+        }
+    }
+
+    private fun describe(error: Throwable): String {
+        val message = error.message?.takeIf { it.isNotBlank() }
+        return if (message == null) error.javaClass.simpleName else "${error.javaClass.simpleName}: $message"
     }
 
     @JvmStatic
@@ -66,7 +115,8 @@ object NativeBridgeHelper {
         return try {
             nativeBootstrapGxCore()
             true
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            lastLoadError = describe(error)
             false
         }
     }

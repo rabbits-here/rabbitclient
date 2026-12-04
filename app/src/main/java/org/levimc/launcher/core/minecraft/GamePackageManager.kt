@@ -304,6 +304,7 @@ class GamePackageManager private constructor(
                 throw IOException("Incomplete native library: ${output.name} ($copied/$expectedSize bytes)")
             }
             NativeImageGuard.publishStagedImage(tempFile, output)
+            reportImagePreparationWarning()
         } catch (error: Exception) {
             throw IOException("Failed to prepare ${output.name}: ${error.message}", error)
         } finally {
@@ -346,12 +347,26 @@ class GamePackageManager private constructor(
         return requiresHttpClient(gameVersionName)
     }
 
-    private fun report(message: String) {
+        private fun report(message: String) {
         if (progressListener != null) {
             progressListener.onLog(message)
         } else {
             launchTrace?.mark(message)
         }
+    }
+
+    private var imagePreparationWarningReported = false
+
+    private fun reportImagePreparationWarning() {
+        if (imagePreparationWarningReported || NativeBridgeHelper.ensureGxCoreLoaded()) {
+            return
+        }
+        imagePreparationWarningReported = true
+        report(
+            "Native image preparation unavailable (" +
+                (NativeBridgeHelper.gxCoreLoadError() ?: "unknown error") +
+                "); continuing without it"
+        )
     }
 
     private fun createAssetManager(): AssetManager {
@@ -430,7 +445,8 @@ class GamePackageManager private constructor(
             try {
                 if (normalizedName == "gxcore") {
                     if (!NativeBridgeHelper.bootstrapGxCore()) {
-                        val detail = "gxcore bootstrap failed"
+                        val detail = "gxcore bootstrap failed: " +
+                            (NativeBridgeHelper.gxCoreLoadError() ?: "unknown error")
                         Log.e(TAG, "Failed to load $fileName from $source: $detail")
                         return LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
                     }

@@ -1,5 +1,7 @@
 package org.levimc.launcher.util;
 
+import android.util.Log;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -11,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class NativeImageGuard {
     public static final String TOKEN = "img_v5";
+    private static final String TAG = "NativeImageGuard";
     private static final ConcurrentHashMap<String, FileState> CLEAN_FILES = new ConcurrentHashMap<>();
 
     private NativeImageGuard() {
@@ -50,11 +53,16 @@ public final class NativeImageGuard {
         if (!stagedFile.isFile() || stagedFile.length() == 0) {
             throw new IOException("Native library is empty: " + output.getName());
         }
-        if (!NativeBridgeHelper.ensureGxCoreLoaded()) {
-            throw new IOException("Failed to load native image preparation");
-        }
-        if (!NativeBridgeHelper.rewriteImage(stagedFile.getAbsolutePath(), stagedFile.getAbsolutePath())) {
-            throw new IOException("Failed to prepare native library: " + output.getName());
+        // Image preparation only normalises the ELF layout of the extracted library.
+        // When gxcore is unavailable the library is still published read-only instead of
+        // aborting the launch, which is what the non-runtime ABI path already does.
+        if (NativeBridgeHelper.ensureGxCoreLoaded()) {
+            if (!NativeBridgeHelper.rewriteImage(stagedFile.getAbsolutePath(), stagedFile.getAbsolutePath())) {
+                throw new IOException("Failed to prepare native library: " + output.getName());
+            }
+        } else {
+            Log.w(TAG, "Native image preparation unavailable for " + output.getName() + ": "
+                    + NativeBridgeHelper.gxCoreLoadError() + "; publishing it unmodified");
         }
         try (RandomAccessFile file = new RandomAccessFile(stagedFile, "rw")) {
             file.getFD().sync();
