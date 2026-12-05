@@ -54,7 +54,11 @@ object NativeBridgeHelper {
                     lastLoadError = null
                     true
                 } else {
-                    lastLoadError = failure
+                    // Keep the first real failure: retries only report the linker's cached
+                    // "JNI_OnLoad failed on a previous attempt" message.
+                    if (lastLoadError == null) {
+                        lastLoadError = failure
+                    }
                     Log.e(TAG, "Unable to load gxcore: $failure")
                     false
                 }

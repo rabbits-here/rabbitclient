@@ -329,6 +329,13 @@ object MinecraftRuntimePreparer {
                 excludeLibs.add("PlayFabMultiplayer")
                 excludeReasons["PlayFabMultiplayer"] = "not required by this Minecraft version"
             }
+            // gxcore is the launcher's malloc-redirect bootstrap. Minecraft only needs it from
+            // 1.26.70 on; older versions loaded it for nothing and aborted the launch when it
+            // could not initialize on the device.
+            if (!initializeBundledSdk) {
+                excludeLibs.add("gxcore")
+                excludeReasons["gxcore"] = "not required by this Minecraft version"
+            }
             listener.onProgress(56, "Loading native libraries")
             trace.mark("Minecraft native library bundle loading started", "1.21.110+ layout")
             val failedLibraries = gameManager
@@ -354,7 +361,9 @@ object MinecraftRuntimePreparer {
             // Present only in Play-protected APKs; must be in memory before libminecraftpe.so.
             loadLibrary(gameManager, "pairipcore", 68, false, listener, trace)
             loadLibrary(gameManager, "minecraftpe", 70, true, listener, trace)
-            loadLibrary(gameManager, "gxcore", 74, true, listener, trace)
+            if (gameManager.shouldLoadMallocRedirect()) {
+                loadLibrary(gameManager, "gxcore", 74, true, listener, trace)
+            }
         }
         trace.mark("Minecraft library loading finished")
     }

@@ -461,7 +461,16 @@ class GamePackageManager private constructor(
                         val detail = "gxcore bootstrap failed: " +
                             (NativeBridgeHelper.gxCoreLoadError() ?: "unknown error")
                         Log.e(TAG, "Failed to load $fileName from $source: $detail")
-                        return LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
+                        // A launcher-bundled helper: the game can still start without it.
+                        return LibraryLoadResult(
+                            normalizedName,
+                            fileName,
+                            source,
+                            false,
+                            elapsedSince(startedAt),
+                            detail,
+                            required = false
+                        )
                     }
                 } else {
                     System.loadLibrary(normalizedName)
@@ -510,6 +519,11 @@ class GamePackageManager private constructor(
         }
     }
 
+    /**
+     * Libraries that never abort a launch when they cannot be loaded: the PairIP runtime is
+     * only a linker dependency, and the launcher-bundled helpers (PlayFab, maesdk, gxcore) are
+     * optional for the Minecraft versions that do not use them.
+     */
     private fun isOptionalLibrary(fileName: String): Boolean {
         return dependencyLibs.contains(fileName) || systemLoadedLibs.contains(fileName)
     }
