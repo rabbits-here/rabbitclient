@@ -529,6 +529,11 @@
     <string name="minecraft_loading_complete">Game ready</string>
     <string name="minecraft_loading_entering_game">Entering Minecraft</string>
     <string name="minecraft_loading_failed">Launch failed</string>
+    <string name="minecraft_loading_error_title">What went wrong</string>
+    <string name="minecraft_loading_error_native">A native library Minecraft needs could not be loaded. Import the complete official APK (every file under lib/arm64-v8a), then launch again.</string>
+    <string name="minecraft_loading_error_package">Minecraft could not be found or read. Install or import a compatible Bedrock APK, then rescan your instances.</string>
+    <string name="minecraft_loading_error_account">Sign in with the Microsoft account that owns Minecraft, then launch again.</string>
+    <string name="minecraft_loading_error_generic">Check the launch log above for the step that failed, then try again.</string>
     <string name="minecraft_loading_return">Back to Launcher</string>
     <string name="launcher_restart_title">Back to Launcher</string>
     <string name="launcher_restart_subtitle">Just a moment while we bring you back</string>

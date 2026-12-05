@@ -18,6 +18,7 @@ import android.view.WindowManager
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -44,6 +45,9 @@ class MinecraftLoadingActivity : BaseActivity(), MinecraftRuntimePreparer.Progre
     private lateinit var detailView: TextView
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
+    private lateinit var errorCard: LinearLayout
+    private lateinit var errorMessage: TextView
+    private lateinit var errorHint: TextView
     private lateinit var returnButton: Button
     private lateinit var trace: LaunchTrace
 
@@ -78,6 +82,9 @@ class MinecraftLoadingActivity : BaseActivity(), MinecraftRuntimePreparer.Progre
         detailView = findViewById(R.id.minecraftLaunchDetail)
         logView = findViewById(R.id.minecraftLaunchLog)
         logScroll = findViewById(R.id.minecraftLaunchLogScroll)
+        errorCard = findViewById(R.id.minecraftLaunchError)
+        errorMessage = findViewById(R.id.minecraftLaunchErrorMessage)
+        errorHint = findViewById(R.id.minecraftLaunchErrorHint)
         returnButton = findViewById(R.id.minecraftLaunchReturn)
 
         returnButton.setOnClickListener {
@@ -208,12 +215,29 @@ class MinecraftLoadingActivity : BaseActivity(), MinecraftRuntimePreparer.Progre
     private fun showFailure(throwable: Throwable) {
         if (isFinishing || isDestroyed) return
         val message = throwable.message ?: throwable.javaClass.simpleName
+        val errorColor = ContextCompat.getColor(this, R.color.error)
         updateProgress(100, getString(R.string.minecraft_loading_failed), null)
+        progressBar.progressTintList = ColorStateList.valueOf(errorColor)
+        statusView.setTextColor(errorColor)
         detailView.visibility = View.GONE
+        errorMessage.text = message
+        errorHint.setText(failureHint(message))
+        errorCard.visibility = View.VISIBLE
         trace.error("Launch failed", message)
         appendLog("Launch failed")
         appendLog(message)
         returnButton.visibility = View.VISIBLE
+    }
+
+    /** Turns the first technical failure into one sentence the user can act on. */
+    private fun failureHint(message: String): Int {
+        val lower = message.lowercase(Locale.US)
+        return when {
+            lower.contains("pairip") || lower.contains("native librar") -> R.string.minecraft_loading_error_native
+            lower.contains("package") || lower.contains(".apk") -> R.string.minecraft_loading_error_package
+            lower.contains("microsoft") || lower.contains("account") -> R.string.minecraft_loading_error_account
+            else -> R.string.minecraft_loading_error_generic
+        }
     }
 
     private fun animateProgressTo(targetProgress: Int) {

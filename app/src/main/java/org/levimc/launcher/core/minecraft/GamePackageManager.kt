@@ -56,7 +56,18 @@ class GamePackageManager private constructor(
         "libHttpClient.Android.so",
     )
 
-    private val extractableLibs = requiredLibs + optionalLibs
+    /**
+     * Google Play builds ship a PairIP runtime that libminecraftpe.so declares as a DT_NEEDED
+     * dependency. It is not a library the launcher calls into: it only has to be extracted and
+     * loaded before libminecraftpe.so, because the Android linker resolves that dependency by
+     * soname from the libraries the process has already loaded. Older APKs do not contain it, so
+     * a missing file is not an error.
+     */
+    private val dependencyLibs = arrayOf(
+        "libpairipcore.so",
+    )
+
+    private val extractableLibs = requiredLibs + optionalLibs + dependencyLibs
 
     private val systemLoadedLibs = arrayOf(
         "libPlayFabMultiplayer.so",
@@ -70,7 +81,9 @@ class GamePackageManager private constructor(
         val source: String,
         val loaded: Boolean,
         val durationMs: Long,
-        val detail: String? = null
+        val detail: String? = null,
+        /** False for a library the game may legitimately not ship; its failure is not fatal. */
+        val required: Boolean = true
     )
 
     init {
@@ -458,41 +471,65 @@ class GamePackageManager private constructor(
                     fileName,
                     source,
                     true,
-                    elapsedSince(startedAt)
+                    elapsedSince(startedAt),
+                    required = !isOptionalLibrary(fileName)
                 )
             } catch (e: UnsatisfiedLinkError) {
                 val detail = e.message ?: e.javaClass.simpleName
                 Log.e(TAG, "Failed to load $fileName from $source: $detail")
-                return LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
+                return LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail, !isOptionalLibrary(fileName))
             } catch (e: Exception) {
                 val detail = e.message ?: e.javaClass.simpleName
                 Log.e(TAG, "Failed to load $fileName from $source: $detail")
-                return LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
+                return LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail, !isOptionalLibrary(fileName))
             }
         }
 
         val resolvedPath = resolveLibraryPath(name)
         val libFile = resolvedPath?.let(::File) ?: File(nativeLibDir, fileName)
         val source = "Minecraft extracted library cache"
+        val required = !isOptionalLibrary(fileName)
         return if (libFile.exists() && libFile.length() > 0) {
             try {
                 ensureReadOnly(libFile)
                 System.load(libFile.absolutePath)
-                LibraryLoadResult(normalizedName, fileName, source, true, elapsedSince(startedAt), libFile.absolutePath)
+                LibraryLoadResult(normalizedName, fileName, source, true, elapsedSince(startedAt), libFile.absolutePath, required)
             } catch (e: UnsatisfiedLinkError) {
                 val detail = e.message ?: e.javaClass.simpleName
                 Log.e(TAG, "Failed to load $fileName from ${libFile.absolutePath}: $detail")
-                LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
+                LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail, required)
             } catch (e: Exception) {
                 val detail = e.message ?: e.javaClass.simpleName
                 Log.e(TAG, "Failed to load $fileName from ${libFile.absolutePath}: $detail")
-                LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
+                LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail, required)
             }
         } else {
             val detail = "$fileName not found in $nativeLibDir"
             Log.w(TAG, detail)
-            LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail)
+            LibraryLoadResult(normalizedName, fileName, source, false, elapsedSince(startedAt), detail, required)
         }
+    }
+
+    private fun isOptionalLibrary(fileName: String): Boolean {
+        return dependencyLibs.contains(fileName) || systemLoadedLibs.contains(fileName)
+    }
+
+    /**
+     * The libraries to load, in dependency order: the PairIP runtime and the game's own libraries
+     * must be in memory before libminecraftpe.so is opened and its DT_NEEDED entries resolved.
+     */
+    private fun libraryLoadOrder(): List<String> {
+        val ordered = mutableListOf<String>()
+        for (lib in requiredLibs) {
+            if (lib == "libminecraftpe.so") {
+                for (dependency in dependencyLibs) {
+                    if (File(nativeLibDir, dependency).isFile) ordered.add(dependency)
+                }
+            }
+            ordered.add(lib)
+        }
+        ordered.addAll(systemLoadedLibs)
+        return ordered
     }
 
     fun loadAllLibraries(
@@ -503,7 +540,7 @@ class GamePackageManager private constructor(
         progressEnd: Int = 74,
         excludeReasons: Map<String, String> = emptyMap()
     ): List<LibraryLoadResult> {
-        val allLibs = requiredLibs + systemLoadedLibs
+        val allLibs = libraryLoadOrder()
         val loadableLibs = allLibs.filterNot { lib ->
             val libName = normalizeLibraryName(lib)
             excludeLibs.contains(libName) || excludeLibs.contains(lib)
@@ -536,9 +573,12 @@ class GamePackageManager private constructor(
                 if (result.loaded) "System.load finished" else "System.load failed",
                 detail
             )
-            if (!result.loaded) {
+            if (!result.loaded && result.required) {
                 Log.e(TAG, "Failed to load bundle library $libName: ${result.detail ?: "unknown error"}")
                 listener?.onLog("Failed to load native library: ${result.fileName}")
+            } else if (!result.loaded) {
+                Log.w(TAG, "Skipped optional library $libName: ${result.detail ?: "unknown error"}")
+                listener?.onLog("Skipped optional native library: ${result.fileName}")
             } else {
                 listener?.onLog("Loaded native library: ${result.fileName}")
             }
@@ -598,7 +638,7 @@ class GamePackageManager private constructor(
 
     companion object {
         private const val TAG = "GamePackageManager"
-        private const val EXTRACTOR_VERSION = 3
+        private const val EXTRACTOR_VERSION = 4
 
         private fun requiredLibraries(versionName: String?): Array<String> = buildList {
             add("libc++_shared.so")

@@ -176,27 +176,6 @@
                         android:visibility="gone"
                         app:icon="@drawable/ic_ui_open_in_new"
                         app:iconSize="14dp" />
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="32dp"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:id="@+id/game_download_beta_row"
-                        android:layout_marginStart="10dp"
-                        android:visibility="gone">
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/game_download_beta_switch"
-                            style="@style/Widget.Levi.Switch"
-                            android:layout_width="wrap_content"
-                            android:layout_height="32dp"
-                            android:minHeight="0dp"
-                            android:text="@string/game_download_beta_short"
-                            android:textSize="12sp"
-                            android:textColor="@color/text_primary"
-                            android:contentDescription="@string/game_download_beta_channel_hint"
-                            app:switchPadding="6dp" />
-                    </LinearLayout>
                 </LinearLayout>
             </HorizontalScrollView>
             <View

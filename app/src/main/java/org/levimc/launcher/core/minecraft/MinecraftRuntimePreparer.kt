@@ -333,7 +333,7 @@ object MinecraftRuntimePreparer {
             trace.mark("Minecraft native library bundle loading started", "1.21.110+ layout")
             val failedLibraries = gameManager
                 .loadAllLibraries(excludeLibs, trace, listener, 56, 74, excludeReasons)
-                .filterNot { it.loaded }
+                .filterNot { it.loaded || !it.required }
             if (failedLibraries.isNotEmpty()) {
                 val details = failedLibraries.joinToString(separator = "\n") { result ->
                     "${result.fileName}: ${result.detail ?: "unknown error"}"
@@ -351,6 +351,8 @@ object MinecraftRuntimePreparer {
             if (gameManager.shouldLoadMallocRedirect()) {
                 loadLibrary(gameManager, "MallocRedirect", 66, true, listener, trace)
             }
+            // Present only in Play-protected APKs; must be in memory before libminecraftpe.so.
+            loadLibrary(gameManager, "pairipcore", 68, false, listener, trace)
             loadLibrary(gameManager, "minecraftpe", 70, true, listener, trace)
             loadLibrary(gameManager, "gxcore", 74, true, listener, trace)
         }

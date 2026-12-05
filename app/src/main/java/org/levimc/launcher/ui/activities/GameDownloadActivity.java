@@ -28,7 +28,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import org.levimc.launcher.R;
 import org.levimc.launcher.core.play.GameDownloads;
@@ -62,8 +61,6 @@ import java.util.concurrent.Executors;
 public class GameDownloadActivity extends BaseActivity implements GameDownloads.Listener {
     private static final int SOURCE_VERSIONS = 0;
     private static final int SOURCE_DOWNLOADED = 1;
-    /** Google Play browsing was removed from this screen; kept so old saved state still resolves. */
-    private static final int SOURCE_PLAY = 2;
     private static final int TYPE_ALL = 0;
     private static final int TYPE_RELEASE = 1;
     private static final int TYPE_BETA = 2;
@@ -77,7 +74,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
 
     private final ExecutorService networkExecutor = Executors.newFixedThreadPool(2);
     private final ExecutorService dataExecutor = Executors.newSingleThreadExecutor();
-    private final List<GameRelease> catalog = new ArrayList<>();
     private final List<GameRelease> history = new ArrayList<>();
     private final List<GameRelease> local = new ArrayList<>();
     private final List<GameRelease> visible = new ArrayList<>();
@@ -97,8 +93,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     private EditText search;
     private SegmentedControl sources;
     private View versionSource;
-    private View betaRow;
-    private SwitchMaterial betaSwitch;
     private ProgressBar progress;
     private View empty;
     private TextView emptyTitle;
@@ -114,22 +108,13 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     private int sourceMode;
     private int typeFilter;
     private int statusFilter;
-    private long latestVersionCode;
     private long accountGeneration = -1;
-    private int catalogRequest;
     private int dataRequest;
     private int historyRequest;
-    private boolean signedIn;
-    private boolean remoteChecked;
-    private boolean refreshing;
     private boolean loadingLocal;
-    private boolean updatingBetaSwitch;
-    private boolean changingBeta;
-    private boolean betaAvailable;
     private boolean historyLoaded;
     private boolean historyRefreshing;
     private volatile boolean disposed;
-    private String catalogError;
     private String historyError;
 
     @Override
@@ -161,8 +146,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         search = findViewById(R.id.game_download_search);
         sources = findViewById(R.id.game_download_sources);
         versionSource = findViewById(R.id.game_download_version_source);
-        betaRow = findViewById(R.id.game_download_beta_row);
-        betaSwitch = findViewById(R.id.game_download_beta_switch);
         RecyclerView recycler = findViewById(R.id.game_download_recycler);
         progress = findViewById(R.id.game_download_progress);
         empty = findViewById(R.id.game_download_empty);
@@ -209,7 +192,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             return true;
         });
         if (savedInstanceState != null) search.setText(savedInstanceState.getString(STATE_QUERY, ""));
-        syncAccount(true);
+        syncAccount();
         if (sourceMode == SOURCE_VERSIONS) refreshHistory();
     }
 
@@ -238,7 +221,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     protected void onResume() {
         super.onResume();
         setActiveNavTab(R.id.nav_tab_download);
-        syncAccount(true);
+        syncAccount();
         if (!loadingLocal) loadLocal();
         refreshInstalled();
         View content = findViewById(android.R.id.content);
@@ -264,7 +247,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     protected void onDestroy() {
         clearCreatorNotice();
         disposed = true;
-        catalogRequest++;
         dataRequest++;
         historyRequest++;
         versionCatalog.close();
@@ -285,29 +267,14 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         return !disposed && !isFinishing() && !isDestroyed();
     }
 
-    private void syncAccount(boolean checkRemote) {
+    private void syncAccount() {
         if (disposed) return;
         long generation = PlayClient.sessionGeneration();
-        boolean authenticated = PlayClient.isSignedIn(this);
-        boolean changed = generation != accountGeneration || signedIn != authenticated;
+        boolean changed = generation != accountGeneration;
         if (changed) {
             accountGeneration = generation;
-            signedIn = authenticated;
-            catalogRequest++;
             dataRequest++;
-            refreshing = false;
             loadingLocal = false;
-            changingBeta = false;
-            remoteChecked = false;
-            catalogError = null;
-            latestVersionCode = 0;
-            betaAvailable = false;
-            catalog.clear();
-            betaRow.setVisibility(View.GONE);
-            betaSwitch.setEnabled(true);
-            updatingBetaSwitch = true;
-            betaSwitch.setChecked(false);
-            updatingBetaSwitch = false;
         }
         subtitle.setText(R.string.game_download_subtitle);
         applyFilters();
@@ -315,7 +282,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     }
 
     private void reload() {
-        syncAccount(false);
+        syncAccount();
         loadLocal();
         if (sourceMode == SOURCE_VERSIONS) refreshHistory();
     }
@@ -365,12 +332,10 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
         if (disposed) return;
         int request = ++dataRequest;
         long generation = accountGeneration;
-        boolean includeCatalog = signedIn;
         loadingLocal = true;
         updateState();
         dataExecutor.execute(() -> {
             List<GameRelease> localReleases = downloads.downloadedReleases();
-            List<GameRelease> remoteReleases = includeCatalog ? downloads.catalogReleases() : new ArrayList<>();
             Map<Long, GameDownloads.Downloaded> files = new HashMap<>();
             for (GameRelease release : localReleases) {
                 GameDownloads.Downloaded item = downloads.downloaded(release.versionCode);
@@ -383,30 +348,9 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
                 local.addAll(localReleases);
                 downloadedFiles.clear();
                 downloadedFiles.putAll(files);
-                catalog.clear();
-                if (signedIn) catalog.addAll(remoteReleases);
-                mergeTasks();
                 applyFilters();
             });
         });
-    }
-
-    private void mergeTasks() {
-        if (!signedIn) return;
-        Map<Long, GameRelease> merged = new LinkedHashMap<>();
-        for (GameRelease release : catalog) merged.put(release.versionCode, release);
-        for (GameDownloads.Task task : downloads.tasks()) {
-            if (task.accountGeneration != accountGeneration || task.state == GameDownloads.State.CANCELLED) continue;
-            GameRelease existing = merged.get(task.versionCode);
-            if (existing == null || !TextUtils.isEmpty(task.versionName)) {
-                String name = TextUtils.isEmpty(task.versionName) && existing != null ? existing.versionName : task.versionName;
-                long size = task.bytesTotal > 0 || existing == null ? task.bytesTotal : existing.size;
-                merged.put(task.versionCode, new GameRelease(task.versionCode, name, size, existing != null ? existing.seenAt : 0));
-            }
-        }
-        catalog.clear();
-        catalog.addAll(merged.values());
-        catalog.sort(GameRelease::compareNewestFirst);
     }
 
     private void refreshInstalled() {
@@ -463,20 +407,18 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
     private void applyFilters() {
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         visible.clear();
-        List<GameRelease> releases = sourceMode == SOURCE_DOWNLOADED ? local : sourceMode == SOURCE_VERSIONS ? history : catalog;
-        if (sourceMode != SOURCE_PLAY || signedIn) {
-            for (GameRelease release : releases) {
-                if (typeFilter == TYPE_RELEASE && release.isBeta()) continue;
-                if (typeFilter == TYPE_BETA && !release.isBeta()) continue;
-                if (sourceMode != SOURCE_DOWNLOADED) {
-                    boolean saved = downloadedFiles.containsKey(release.versionCode);
-                    if (statusFilter == STATUS_DOWNLOADED && !saved) continue;
-                    if (statusFilter == STATUS_NOT_DOWNLOADED && saved) continue;
-                }
-                if (!query.isEmpty() && !release.displayName().toLowerCase(Locale.ROOT).contains(query)
-                        && !String.valueOf(release.versionCode).contains(query)) continue;
-                visible.add(release);
+        List<GameRelease> releases = sourceMode == SOURCE_DOWNLOADED ? local : history;
+        for (GameRelease release : releases) {
+            if (typeFilter == TYPE_RELEASE && release.isBeta()) continue;
+            if (typeFilter == TYPE_BETA && !release.isBeta()) continue;
+            if (sourceMode != SOURCE_DOWNLOADED) {
+                boolean saved = downloadedFiles.containsKey(release.versionCode);
+                if (statusFilter == STATUS_DOWNLOADED && !saved) continue;
+                if (statusFilter == STATUS_NOT_DOWNLOADED && saved) continue;
             }
+            if (!query.isEmpty() && !release.displayName().toLowerCase(Locale.ROOT).contains(query)
+                    && !String.valueOf(release.versionCode).contains(query)) continue;
+            visible.add(release);
         }
         adapter.notifyDataSetChanged();
         count.setText(getResources().getQuantityString(R.plurals.game_download_version_count, visible.size(), visible.size()));
@@ -488,27 +430,20 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
 
     private void updateState() {
         if (emptyTitle == null) return;
-        boolean busy = sourceMode == SOURCE_VERSIONS ? historyRefreshing
-                : sourceMode == SOURCE_PLAY ? refreshing || (signedIn && loadingLocal) : loadingLocal;
+        boolean busy = sourceMode == SOURCE_VERSIONS ? historyRefreshing : loadingLocal;
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
-        refreshButton.setEnabled(sourceMode == SOURCE_VERSIONS ? !historyRefreshing
-                : sourceMode == SOURCE_PLAY ? !refreshing && !loadingLocal && !changingBeta : !loadingLocal);
+        refreshButton.setEnabled(sourceMode == SOURCE_VERSIONS ? !historyRefreshing : !loadingLocal);
         versionSource.setVisibility(sourceMode == SOURCE_VERSIONS ? View.VISIBLE : View.GONE);
-        betaRow.setVisibility(sourceMode == SOURCE_PLAY && signedIn && betaAvailable ? View.VISIBLE : View.GONE);
-        String message = sourceMode == SOURCE_VERSIONS ? historyError : sourceMode == SOURCE_PLAY ? catalogError : null;
+        String message = sourceMode == SOURCE_VERSIONS ? historyError : null;
         boolean showError = !busy && !TextUtils.isEmpty(message);
         status.setVisibility(showError && !visible.isEmpty() ? View.VISIBLE : View.GONE);
         status.setText(showError ? message : "");
         empty.setVisibility(visible.isEmpty() ? View.VISIBLE : View.GONE);
         if (!visible.isEmpty()) return;
         emptyAction.setVisibility(View.VISIBLE);
-        if (sourceMode == SOURCE_PLAY && !signedIn) {
-            emptyTitle.setText(R.string.game_download_empty_title_sign_in);
-            emptyText.setText(showError ? message : getString(R.string.game_download_empty_signed_out));
-            emptyAction.setText(R.string.game_download_google_sign_in);
-        } else if (busy) {
+        if (busy) {
             emptyTitle.setText(sourceMode == SOURCE_VERSIONS ? R.string.game_download_versions_loading
-                    : refreshing ? R.string.game_download_checking_play : R.string.game_download_loading_local);
+                    : R.string.game_download_loading_local);
             emptyText.setText("");
             emptyAction.setVisibility(View.GONE);
         } else if (hasFilters()) {
@@ -521,8 +456,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             emptyAction.setVisibility(View.GONE);
         } else {
             emptyTitle.setText(showError ? R.string.game_download_empty_title_error : R.string.game_download_empty_title_available);
-            emptyText.setText(showError ? message : getString(sourceMode == SOURCE_VERSIONS
-                    ? R.string.game_download_versions_empty : R.string.game_download_empty_signed_in));
+            emptyText.setText(showError ? message : getString(R.string.game_download_versions_empty));
             emptyAction.setText(R.string.game_download_refresh);
         }
     }
@@ -583,7 +517,6 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             loadLocal();
             return;
         }
-        mergeTasks();
         applyFilters();
     }
 
@@ -676,8 +609,7 @@ public class GameDownloadActivity extends BaseActivity implements GameDownloads.
             boolean active = task != null && task.isActive();
             boolean failed = task != null && task.state == GameDownloads.State.FAILED;
             boolean installed = !TextUtils.isEmpty(versionName) && installedVersionNames.contains(versionName);
-            latest.setVisibility(sourceMode == SOURCE_PLAY && release.versionCode == latestVersionCode
-                    && item == null && !installed ? View.VISIBLE : View.GONE);
+            latest.setVisibility(View.GONE);
             state.setVisibility(!active && (installed || item != null) ? View.VISIBLE : View.GONE);
             state.setText(installed ? R.string.game_download_state_installed : R.string.game_download_state_downloaded);
             styleTag(state, installed ? 0 : UiKit.BLUE);
