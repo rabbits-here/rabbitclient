@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "title": "Rabbit Client — Splash Screen Redesign",
+  "tokens": {
+    "colors": {
+      "background": "#0B0B12",
+      "surface": "#14141C",
+      "surface-2": "#171722",
+      "text": "#F4F4F7",
+      "muted": "#A1A1B2",
+      "border": "#FFFFFF1A",
+      "primary": "#7C3AED",
+      "on-primary": "#FFFFFF",
+      "lilac": "#A78BFA",
+      "green": "#4ADE80",
+      "amber": "#FBBF24"
+    },
+    "fonts": { "heading": "geometric", "body": "system" },
+    "radius": 12,
+    "spacingUnit": 8
+  },
+  "boards": [
+    {
+      "id": "splash",
+      "title": "1 — Game start splash",
+      "x": 0,
+      "y": 0,
+      "w": 900,
+      "h": 1600,
+      "background": "background",
+      "device": "phone",
+      "root": {
+        "id": "s-root",
+        "type": "frame",
+        "layout": "absolute",
+        "w": "fill",
+        "h": "fill",
+        "clip": true,
+        "children": [
+          { "id": "s-bg", "x": 0, "y": 0, "absolute": true, "type": "image", "src": "assets/rabbit-hero.jpg", "alt": "Minecraft sunset valley with river and mountains", "w": 900, "h": 1600, "fit": "cover", "focus": [0.5, 0.5] },
+          { "id": "s-scrim", "x": 0, "y": 0, "absolute": true, "type": "frame", "layout": "stack-v", "w": 900, "h": 1600, "gradient": { "from": "#0B0B1299", "to": "#0B0B12F7", "angle": 180 }, "children": [] },
+          { "id": "s-glow", "x": 170, "y": 250, "absolute": true, "type": "shape", "kind": "ellipse", "w": 560, "h": 560, "fill": "#3A2E63", "blur": 64 },
+          { "id": "s-top-scrim", "x": 0, "y": 0, "absolute": true, "type": "frame", "layout": "stack-v", "w": 900, "h": 240, "gradient": { "from": "#0B0B12EB", "to": "#0B0B1200", "angle": 180 }, "children": [] },
+          { "id": "s-ring-outer", "x": 240, "y": 250, "absolute": true, "type": "shape", "kind": "ellipse", "w": 420, "h": 420, "fill": "transparent", "stroke": "#3A3A4A", "strokeWidth": 1 },
+          { "id": "s-ring-mid", "x": 290, "y": 300, "absolute": true, "type": "shape", "kind": "ellipse", "w": 320, "h": 320, "fill": "transparent", "stroke": "#7A69B0", "strokeWidth": 1 },
+          { "id": "s-ring-inner", "x": 325, "y": 335, "absolute": true, "type": "shape", "kind": "ellipse", "w": 250, "h": 250, "fill": "transparent", "stroke": "#2E2E3C", "strokeWidth": 1 },
+          { "id": "s-dot-glow", "x": 437, "y": 233, "absolute": true, "type": "shape", "kind": "ellipse", "w": 26, "h": 26, "fill": "#a78bfa", "blur": 12 },
+          { "id": "s-dot-1", "x": 446, "y": 246, "absolute": true, "type": "shape", "kind": "ellipse", "w": 8, "h": 8, "fill": "#a78bfa" },
+          { "id": "s-dot-2", "x": 657, "y": 457, "absolute": true, "type": "shape", "kind": "ellipse", "w": 5, "h": 5, "fill": "#5A5A6E" },
+          { "id": "s-dot-3", "x": 266, "y": 355, "absolute": true, "type": "shape", "kind": "ellipse", "w": 5, "h": 5, "fill": "#44445A" },
+          { "id": "s-avatar-ring", "x": 354, "y": 364, "absolute": true, "type": "shape", "kind": "ellipse", "w": 192, "h": 192, "fill": "transparent", "stroke": "#8A79C0", "strokeWidth": 2 },
+          { "id": "s-avatar", "x": 366, "y": 376, "absolute": true, "type": "image", "src": "assets/rabbit-avatar.jpg", "alt": "Rabbit Client bunny mark", "w": 168, "h": 168, "radius": 999 },
+          {
+            "id": "s-badge", "x": 498, "y": 506, "absolute": true, "type": "frame", "layout": "stack-h", "align": "center", "justify": "center", "w": 40, "h": 40, "stroke": "#3A3A4A", "radius": 12,
+            "gradient": { "from": "#171722", "to": "#171722" },
+            "children": [
+              { "id": "s-badge-i", "type": "icon", "icon": "leaf", "size": 18, "color": "#16a34a" }
+            ]
+          },
+          { "id": "s-wordmark", "x": 0, "y": 704, "absolute": true, "type": "text", "text": "Rabbit Client", "style": "h1", "weight": 800, "align": "center", "w": 900, "letterSpacing": -0.5 },
+          { "id": "s-tagline", "x": 0, "y": 764, "absolute": true, "type": "text", "text": "Bedrock 1.21.90 · Launcher v2.4.1", "style": "small", "color": "muted", "align": "center", "w": 900 },
+          {
+            "id": "s-top", "x": 48, "y": 64, "absolute": true, "type": "frame", "layout": "stack-h", "align": "center", "justify": "between", "w": 804, "h": 36,
+            "children": [
+              {
+                "id": "s-brand", "type": "frame", "layout": "stack-h", "gap": 8, "align": "center",
+                "children": [
+                  {
+                    "id": "s-brand-mark", "type": "frame", "layout": "stack-h", "align": "center", "justify": "center", "w": 26, "h": 26, "radius": 8,
+                    "gradient": { "from": "#8B5CF6", "to": "#A78BFA", "angle": 140 },
+                    "children": [
+                      { "id": "s-brand-i", "type": "icon", "icon": "leaf", "size": 14, "color": "on-primary" }
+                    ]
+                  },
+                  { "id": "s-brand-name", "type": "text", "text": "RABBIT CLIENT", "style": "caption", "color": "text", "letterSpacing": 1 }
+                ]
+              },
+              {
+                "id": "s-top-chip", "type": "frame", "layout": "stack-h", "gap": 6, "padding": [4, 10], "align": "center", "stroke": "#3A3A4A", "radius": 999,
+                "gradient": { "from": "#FFFFFF0F", "to": "#FFFFFF0F" },
+                "children": [
+                  { "id": "s-chip-dot", "type": "shape", "kind": "ellipse", "w": 5, "h": 5, "fill": "#16a34a" },
+                  { "id": "s-chip-t", "type": "text", "text": "v2.4.1", "style": "caption", "color": "muted" }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s-load", "x": 120, "y": 830, "absolute": true, "type": "frame", "layout": "stack-v", "gap": 14, "w": 660,
+            "children": [
+              {
+                "id": "s-load-head", "type": "frame", "layout": "stack-h", "align": "center", "justify": "between", "w": "fill",
+                "children": [
+                  {
+                    "id": "s-load-left", "type": "frame", "layout": "stack-h", "gap": 8, "align": "center",
+                    "children": [
+                      { "id": "s-load-dot", "type": "shape", "kind": "ellipse", "w": 8, "h": 8, "fill": "lilac" },
+                      { "id": "s-load-label", "type": "text", "text": "Preparing game", "style": "small", "color": "text", "weight": 600 }
+                    ]
+                  },
+                  { "id": "s-load-pct", "type": "text", "text": "34%", "style": "mono", "color": "lilac" }
+                ]
+              },
+              {
+                "id": "s-bar", "type": "frame", "layout": "absolute", "w": 660, "h": 14,
+                "children": [
+                  { "id": "s-bar-track", "x": 0, "y": 4, "absolute": true, "type": "shape", "kind": "rect", "w": 660, "h": 6, "fill": "#2E2E3C", "radius": 999 },
+                  { "id": "s-bar-fill", "x": 0, "y": 4, "absolute": true, "type": "shape", "kind": "rect", "w": 224, "h": 6, "radius": 999, "gradient": { "from": "#8B5CF6", "to": "#A78BFA", "angle": 90 } },
+                  { "id": "s-bar-knob", "x": 218, "y": 1, "absolute": true, "type": "shape", "kind": "ellipse", "w": 12, "h": 12, "fill": "#e9d5ff" }
+                ]
+              },
+              {
+                "id": "s-load-meta", "type": "frame", "layout": "stack-h", "justify": "between", "w": "fill",
+                "children": [
+                  { "id": "s-load-meta-l", "type": "text", "text": "Loading mods · 6 of 18", "style": "caption", "color": "muted" },
+                  { "id": "s-load-meta-r", "type": "text", "text": "About 4 s left", "style": "caption", "color": "muted" }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s-tip", "x": 100, "y": 1010, "absolute": true, "type": "frame", "layout": "stack-v", "gap": 12, "padding": 16, "w": 700, "stroke": "#3A3A4A", "radius": 20, "shadow": "lg",
+            "gradient": { "from": "#101018D9", "to": "#101018D9" },
+            "children": [
+              {
+                "id": "s-tip-head", "type": "frame", "layout": "stack-h", "gap": 10, "align": "center", "w": "fill",
+                "children": [
+                  {
+                    "id": "s-tip-ic", "type": "frame", "layout": "stack-h", "align": "center", "justify": "center", "w": 30, "h": 30, "radius": 9,
+                    "gradient": { "from": "#FBBF2429", "to": "#FBBF2429" },
+                    "children": [
+                      { "id": "s-tip-ic-i", "type": "icon", "icon": "sparkles", "size": 16, "color": "amber" }
+                    ]
+                  },
+                  { "id": "s-tip-eyebrow", "type": "text", "text": "DID YOU KNOW", "style": "caption", "color": "muted" },
+                  { "id": "s-tip-s", "type": "frame", "layout": "stack-h", "w": "fill", "children": [] },
+                  { "id": "s-tip-count", "type": "text", "text": "1 / 4", "style": "caption", "color": "muted" }
+                ]
+              },
+              { "id": "s-tip-body", "type": "text", "text": "Hold Z to zoom the camera up to 4×. No need to toggle it from the radial menu first.", "style": "small", "color": "text", "w": "fill", "lineHeight": 1.5 },
+              {
+                "id": "s-tip-foot", "type": "frame", "layout": "stack-h", "align": "center", "justify": "between", "w": "fill",
+                "children": [
+                  { "id": "s-tip-foot-t", "type": "text", "text": "Sprint and the HUD editor are one tap away.", "style": "caption", "color": "muted", "w": 520 },
+                  {
+                    "id": "s-tip-dots", "type": "frame", "layout": "stack-h", "gap": 5, "align": "center",
+                    "children": [
+                      { "id": "s-tip-dot-1", "type": "shape", "kind": "ellipse", "w": 6, "h": 6, "fill": "#a78bfa" },
+                      { "id": "s-tip-dot-2", "type": "shape", "kind": "ellipse", "w": 6, "h": 6, "fill": "#4A4A5C" },
+                      { "id": "s-tip-dot-3", "type": "shape", "kind": "ellipse", "w": 6, "h": 6, "fill": "#4A4A5C" },
+                      { "id": "s-tip-dot-4", "type": "shape", "kind": "ellipse", "w": 6, "h": 6, "fill": "#4A4A5C" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          { "id": "s-foot", "x": 100, "y": 1410, "absolute": true, "type": "text", "text": "Not affiliated with Mojang or Microsoft. Rabbit Client is an independent launcher for Bedrock.", "style": "caption", "color": "muted", "align": "center", "w": 700, "lineHeight": 1.5 },
+          { "id": "s-build", "x": 100, "y": 1490, "absolute": true, "type": "text", "text": "BUILD 2411 · ANDROID", "style": "caption", "color": "muted", "align": "center", "w": 700, "letterSpacing": 1 }
+        ]
+      }
+    },
+    {
+      "id": "loading",
+      "title": "2 — Loading mods",
+      "x": 1020,
+      "y": 0,
+      "w": 900,
+      "h": 1600,
+      "background": "background",
+      "device": "phone",
+      "root": {
+        "id": "s2-root",
+        "type": "frame",
+        "layout": "absolute",
+        "w": "fill",
+        "h": "fill",
+        "clip": true,
+        "children": [
+          { "id": "s2-bg", "x": 0, "y": 0, "absolute": true, "type": "image", "src": "assets/rabbit-hero.jpg", "alt": "Minecraft sunset valley with river and mountains", "w": 900, "h": 1600, "fit": "cover", "focus": [0.5, 0.6] },
+          { "id": "s2-scrim", "x": 0, "y": 0, "absolute": true, "type": "frame", "layout": "stack-v", "w": 900, "h": 1600, "gradient": { "from": "#0B0B12B3", "to": "#0B0B12FA", "angle": 180 }, "children": [] },
+          { "id": "s2-glow", "x": 220, "y": 230, "absolute": true, "type": "shape", "kind": "ellipse", "w": 460, "h": 460, "fill": "#3A2E63", "blur": 64 },
+          { "id": "s2-top-scrim", "x": 0, "y": 0, "absolute": true, "type": "frame", "layout": "stack-v", "w": 900, "h": 240, "gradient": { "from": "#0B0B12EB", "to": "#0B0B1200", "angle": 180 }, "children": [] },
+          {
+            "id": "s2-top", "x": 48, "y": 64, "absolute": true, "type": "frame", "layout": "stack-h", "align": "center", "justify": "between", "w": 804, "h": 36,
+            "children": [
+              {
+                "id": "s2-brand", "type": "frame", "layout": "stack-h", "gap": 8, "align": "center",
+                "children": [
+                  {
+                    "id": "s2-brand-mark", "type": "frame", "layout": "stack-h", "align": "center", "justify": "center", "w": 26, "h": 26, "radius": 8,
+                    "gradient": { "from": "#8B5CF6", "to": "#A78BFA", "angle": 140 },
+                    "children": [
+                      { "id": "s2-brand-i", "type": "icon", "icon": "leaf", "size": 14, "color": "on-primary" }
+                    ]
+                  },
+                  { "id": "s2-brand-name", "type": "text", "text": "RABBIT CLIENT", "style": "caption", "color": "text", "letterSpacing": 1 }
+                ]
+              },
+              {
+                "id": "s2-top-chip", "type": "frame", "layout": "stack-h", "gap": 6, "padding": [4, 10], "align": "center", "stroke": "#3A3A4A", "radius": 999,
+                "gradient": { "from": "#FFFFFF0F", "to": "#FFFFFF0F" },
+                "children": [
+                  { "id": "s2-chip-dot", "type": "shape", "kind": "ellipse", "w": 5, "h": 5, "fill": "amber" },
+                  { "id": "s2-chip-t", "type": "text", "text": "STARTING", "style": "caption", "color": "muted" }
+                ]
+              }
+            ]
+          },
+          { "id": "s2-ring", "x": 300, "y": 300, "absolute": true, "type": "shape", "kind": "ellipse", "w": 300, "h": 300, "fill": "transparent", "stroke": "#3A3A4A", "strokeWidth": 1 },
+          { "id": "s2-avatar-ring", "x": 384, "y": 384, "absolute": true, "type": "shape", "kind": "ellipse", "w": 132, "h": 132, "fill": "transparent", "stroke": "#8A79C0", "strokeWidth": 2 },
+          { "id": "s2-avatar", "x": 394, "y": 394, "absolute": true, "type": "image", "src": "assets/rabbit-avatar.jpg", "alt": "Rabbit Client bunny mark", "w": 112, "h": 112, "radius": 999 },
+          { "id": "s2-wordmark", "x": 0, "y": 548, "absolute": true, "type": "text", "text": "Rabbit Client", "style": "h2", "weight": 800, "align": "center", "w": 900 },
+          { "id": "s2-sub", "x": 0, "y": 600, "absolute": true, "type": "text", "text": "Preparing your world · Survival", "style": "small", "color": "muted", "align": "center", "w": 900 },
+          {
+            "id": "s2-load", "x": 120, "y": 680, "absolute": true, "type": "frame", "layout": "stack-v", "gap": 12, "w": 660,
+            "children": [
+              {
+                "id": "s2-load-head", "type": "frame", "layout": "stack-h", "align": "center", "justify": "between", "w": "fill",
+                "children": [
+                  { "id": "s2-load-label", "type": "text", "text": "Loading resources", "style": "small", "color": "text", "weight": 600 },
+                  { "id": "s2-load-pct", "type": "text", "text": "82%", "style": "mono", "color": "lilac" }
+                ]
+              },
+              {
+                "id": "s2-bar", "type": "frame", "layout": "absolute", "w": 660, "h": 14,
+                "children": [
+                  { "id": "s2-bar-track", "x": 0, "y": 4, "absolute": true, "type": "shape", "kind": "rect", "w": 660, "h": 6, "fill": "#2E2E3C", "radius": 999 },
+                  { "id": "s2-bar-fill", "x": 0, "y": 4, "absolute": true, "type": "shape", "kind": "rect", "w": 541, "h": 6, "radius": 999, "gradient": { "from": "#8B5CF6", "to": "#A78BFA", "angle": 90 } },
+                  { "id": "s2-bar-knob", "x": 535, "y": 1, "absolute": true, "type": "shape", "kind": "ellipse", "w": 12, "h": 12, "fill": "#e9d5ff" }
+                ]
+              },
+              {
+                "id": "s2-load-meta", "type": "frame", "layout": "stack-h", "justify": "between", "w": "fill",
+                "children": [
+                  { "id": "s2-load-meta-l", "type": "text", "text": "12 of 18 mods loaded", "style": "caption", "color": "muted" },
+                  { "id": "s2-load-meta-r", "type": "text", "text": "3 s left", "style": "caption", "color": "muted" }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s2-card", "x": 100, "y": 840, "absolute": true, "type": "frame", "layout": "stack-v", "gap": 0, "w": 700, "stroke": "#3A3A4A", "radius": 20, "shadow": "lg", "clip": true,
+            "gradient": { "from": "#101018D9", "to": "#101018D9" },
+            "children": [
+              {
+                "id": "s2-card-head", "type": "frame", "layout": "stack-h", "padding": [14, 16], "align": "center", "justify": "between", "w": "fill",
+                "children": [
+                  { "id": "s2-card-head-t", "type": "text", "text": "STARTUP LOG", "style": "caption", "color": "muted" },
+                  { "id": "s2-card-head-n", "type": "text", "text": "3 steps left", "style": "caption", "color": "muted" }
+                ]
+              },
+              { "id": "s2-div-1", "type": "divider", "color": "#2A2A36" },
+              {
+                "id": "s2-row-1", "type": "frame", "layout": "stack-h", "gap": 10, "padding": [12, 16], "align": "center", "w": "fill",
+                "children": [
+                  { "id": "s2-row-1-i", "type": "icon", "icon": "check-circle", "size": 16, "color": "#16a34a" },
+                  { "id": "s2-row-1-t", "type": "text", "text": "Inbuilt modules", "style": "small", "color": "text" },
+                  { "id": "s2-row-1-s", "type": "frame", "layout": "stack-h", "w": "fill", "children": [] },
+                  { "id": "s2-row-1-n", "type": "text", "text": "12 / 12", "style": "caption", "color": "muted" }
+                ]
+              },
+              { "id": "s2-div-2", "type": "divider", "color": "#2A2A36" },
+              {
+                "id": "s2-row-2", "type": "frame", "layout": "stack-h", "gap": 10, "padding": [12, 16], "align": "center", "w": "fill",
+                "children": [
+                  { "id": "s2-row-2-i", "type": "icon", "icon": "check-circle", "size": 16, "color": "#16a34a" },
+                  { "id": "s2-row-2-t", "type": "text", "text": "Resource packs", "style": "small", "color": "text" },
+                  { "id": "s2-row-2-s", "type": "frame", "layout": "stack-h", "w": "fill", "children": [] },
+                  { "id": "s2-row-2-n", "type": "text", "text": "8 / 8", "style": "caption", "color": "muted" }
+                ]
+              },
+              { "id": "s2-div-3", "type": "divider", "color": "#2A2A36" },
+              {
+                "id": "s2-row-3", "type": "frame", "layout": "stack-h", "gap": 10, "padding": [12, 16], "align": "center", "w": "fill",
+                "children": [
+                  { "id": "s2-row-3-i", "type": "icon", "icon": "clock", "size": 16, "color": "amber" },
+                  { "id": "s2-row-3-t", "type": "text", "text": "Renderer shaders", "style": "small", "color": "text" },
+                  { "id": "s2-row-3-s", "type": "frame", "layout": "stack-h", "w": "fill", "children": [] },
+                  { "id": "s2-row-3-n", "type": "text", "text": "Loading", "style": "caption", "color": "amber" }
+                ]
+              },
+              { "id": "s2-div-4", "type": "divider", "color": "#2A2A36" },
+              {
+                "id": "s2-row-4", "type": "frame", "layout": "stack-h", "gap": 10, "padding": [12, 16], "align": "center", "w": "fill",
+                "children": [
+                  { "id": "s2-row-4-i", "type": "icon", "icon": "layers", "size": 16, "color": "muted" },
+                  { "id": "s2-row-4-t", "type": "text", "text": "World data", "style": "small", "color": "muted" },
+                  { "id": "s2-row-4-s", "type": "frame", "layout": "stack-h", "w": "fill", "children": [] },
+                  { "id": "s2-row-4-n", "type": "text", "text": "Queued", "style": "caption", "color": "muted" }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "s2-hint", "x": 120, "y": 1130, "absolute": true, "type": "frame", "layout": "stack-h", "gap": 10, "padding": [12, 14], "align": "center", "w": 660, "stroke": "#33333F", "radius": 14,
+            "gradient": { "from": "#FFFFFF0A", "to": "#FFFFFF0A" },
+            "children": [
+              { "id": "s2-hint-i", "type": "icon", "icon": "flame", "size": 16, "color": "amber" },
+              { "id": "s2-hint-t", "type": "text", "text": "First launch compiles mods — this can take up to 30 seconds.", "style": "small", "color": "muted", "maxLines": 2, "w": "fill", "lineHeight": 1.5 }
+            ]
+          },
+          { "id": "s2-foot", "x": 100, "y": 1410, "absolute": true, "type": "text", "text": "Not affiliated with Mojang or Microsoft. Rabbit Client is an independent launcher for Bedrock.", "style": "caption", "color": "muted", "align": "center", "w": 700, "lineHeight": 1.5 },
+          { "id": "s2-build", "x": 100, "y": 1490, "absolute": true, "type": "text", "text": "BUILD 2411 · ANDROID", "style": "caption", "color": "muted", "align": "center", "w": 700, "letterSpacing": 1 }
+        ]
+      }
+    }
+  ],
+  "notes": [
+    { "id": "n-splash", "x": 0, "y": -120, "text": "1 · Game start — real hero art, branded lockup and a real progress readout instead of a bare logo on flat black", "kind": "title" },
+    { "id": "n-loading", "x": 1020, "y": -120, "text": "2 · Loading mods — same splash once mods begin compiling, so the wait explains itself", "kind": "title" }
+  ],
+  "startBoard": "splash"
+}
