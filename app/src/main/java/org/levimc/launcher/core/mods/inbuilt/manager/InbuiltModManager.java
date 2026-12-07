@@ -43,9 +43,31 @@ public class InbuiltModManager {
     private static final String KEY_HOTBAR_ITEM_ICONS = "hotbar_item_icons";
     private static final String KEY_HOTBAR_ITEM_COUNTS = "hotbar_item_counts";
     private static final String KEY_HOTBAR_SLOT_ENABLED_PREFIX = "hotbar_slot_enabled_";
+    private static final String KEY_RANK_BADGE_RANK = "rank_badge_rank";
+    private static final String KEY_CPS_SEPARATE_SIDES = "cps_separate_sides";
+    private static final String KEY_FPS_GRAPH = "fps_graph";
+    private static final String KEY_FPS_MINMAX = "fps_minmax";
+    private static final String KEY_SYSTEM_CLOCK = "system_clock";
+    private static final String KEY_SYSTEM_CLOCK_24H = "system_clock_24h";
+    private static final String KEY_SYSTEM_TIMER = "system_timer";
+    private static final String KEY_SYSTEM_RAM = "system_ram";
+    private static final String KEY_FOV_VALUE = "fov_changer_value";
+    private static final String KEY_CROSSHAIR_STYLE = "crosshair_style";
+    private static final String KEY_CROSSHAIR_COLOR = "crosshair_color";
+    private static final String KEY_CROSSHAIR_SIZE = "crosshair_size";
+    private static final String KEY_CROSSHAIR_GAP = "crosshair_gap";
+    private static final String KEY_CROSSHAIR_THICKNESS = "crosshair_thickness";
+    private static final String KEY_CROSSHAIR_OUTLINE = "crosshair_outline";
+    private static final String KEY_PING_HOST = "ping_host";
+    public static final String RANK_BADGE_MEMBER = "member";
+    public static final String RANK_BADGE_BOOSTER = "booster";
+    public static final String RANK_BADGE_OWNER = "owner";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_OPACITY = 100;
     private static final int MIN_MOD_MENU_OPACITY = 70;
+    private static final int DEFAULT_FOV = 60;
+    private static final int MIN_FOV = 30;
+    private static final int MAX_FOV = 110;
     private static final int DEFAULT_ZOOM_LEVEL = 10;
     private static final int DEFAULT_ZOOM_TRANSITION_DURATION = 150;
     private static final int DEFAULT_CURSOR_SENSITIVITY = 120;
@@ -370,6 +392,158 @@ public class InbuiltModManager {
     public void setGyroDeadzone(int deadzone) {
         prefs.edit().putInt(KEY_GYRO_DEADZONE, Math.max(0, Math.min(100, deadzone))).apply();
     }
+    public String getRankBadgeRank() {
+        String value = prefs.getString(KEY_RANK_BADGE_RANK, RANK_BADGE_MEMBER);
+        if (RANK_BADGE_BOOSTER.equals(value) || RANK_BADGE_OWNER.equals(value)) return value;
+        return RANK_BADGE_MEMBER;
+    }
+
+    public void setRankBadgeRank(String rank) {
+        if (rank == null) return;
+        String normalized = rank.trim().toLowerCase(java.util.Locale.US);
+        if (!RANK_BADGE_MEMBER.equals(normalized) && !RANK_BADGE_BOOSTER.equals(normalized)
+                && !RANK_BADGE_OWNER.equals(normalized)) return;
+        prefs.edit().putString(KEY_RANK_BADGE_RANK, normalized).apply();
+    }
+
+    public boolean isCpsSeparateSides() {
+        return prefs.getBoolean(KEY_CPS_SEPARATE_SIDES, false);
+    }
+
+    public void setCpsSeparateSides(boolean separate) {
+        prefs.edit().putBoolean(KEY_CPS_SEPARATE_SIDES, separate).apply();
+    }
+
+    public boolean isFpsGraphEnabled() {
+        return prefs.getBoolean(KEY_FPS_GRAPH, false);
+    }
+
+    public void setFpsGraphEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FPS_GRAPH, enabled).apply();
+    }
+
+    public boolean isFpsMinMaxEnabled() {
+        return prefs.getBoolean(KEY_FPS_MINMAX, false);
+    }
+
+    public void setFpsMinMaxEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FPS_MINMAX, enabled).apply();
+    }
+
+    public boolean isSystemClockEnabled() {
+        return prefs.getBoolean(KEY_SYSTEM_CLOCK, true);
+    }
+
+    public void setSystemClockEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SYSTEM_CLOCK, enabled).apply();
+    }
+
+    public boolean isSystemClock24Hour() {
+        return prefs.getBoolean(KEY_SYSTEM_CLOCK_24H, true);
+    }
+
+    public void setSystemClock24Hour(boolean twentyFourHour) {
+        prefs.edit().putBoolean(KEY_SYSTEM_CLOCK_24H, twentyFourHour).apply();
+    }
+
+    public boolean isSystemTimerEnabled() {
+        return prefs.getBoolean(KEY_SYSTEM_TIMER, true);
+    }
+
+    public void setSystemTimerEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SYSTEM_TIMER, enabled).apply();
+    }
+
+    public boolean isSystemRamEnabled() {
+        return prefs.getBoolean(KEY_SYSTEM_RAM, true);
+    }
+
+    public void setSystemRamEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SYSTEM_RAM, enabled).apply();
+    }
+
+    /** Field of view written to Bedrock's own slider; Minecraft only accepts 30-110 degrees. */
+    public int getFovChangerValue() {
+        return Math.max(MIN_FOV, Math.min(MAX_FOV, prefs.getInt(KEY_FOV_VALUE, DEFAULT_FOV)));
+    }
+
+    public void setFovChangerValue(int degrees) {
+        prefs.edit().putInt(KEY_FOV_VALUE, Math.max(MIN_FOV, Math.min(MAX_FOV, degrees))).apply();
+    }
+
+    public String getCrosshairStyle() {
+        String value = prefs.getString(KEY_CROSSHAIR_STYLE, "cross");
+        if ("dot".equals(value) || "ring".equals(value) || "hybrid".equals(value)) return value;
+        return "cross";
+    }
+
+    public void setCrosshairStyle(String style) {
+        if (style == null) return;
+        String normalized = style.trim().toLowerCase(java.util.Locale.US);
+        if (!"cross".equals(normalized) && !"dot".equals(normalized)
+                && !"ring".equals(normalized) && !"hybrid".equals(normalized)) return;
+        prefs.edit().putString(KEY_CROSSHAIR_STYLE, normalized).apply();
+    }
+
+    public String getCrosshairColor() {
+        String value = prefs.getString(KEY_CROSSHAIR_COLOR, "white");
+        if ("green".equals(value) || "cyan".equals(value) || "pink".equals(value)
+                || "purple".equals(value) || "red".equals(value)) return value;
+        return "white";
+    }
+
+    public void setCrosshairColor(String color) {
+        if (color == null) return;
+        String normalized = color.trim().toLowerCase(java.util.Locale.US);
+        if (!"white".equals(normalized) && !"green".equals(normalized) && !"cyan".equals(normalized)
+                && !"pink".equals(normalized) && !"purple".equals(normalized)
+                && !"red".equals(normalized)) return;
+        prefs.edit().putString(KEY_CROSSHAIR_COLOR, normalized).apply();
+    }
+
+    public int getCrosshairSize() {
+        return Math.max(8, Math.min(64, prefs.getInt(KEY_CROSSHAIR_SIZE, 22)));
+    }
+
+    public void setCrosshairSize(int sizeDp) {
+        prefs.edit().putInt(KEY_CROSSHAIR_SIZE, Math.max(8, Math.min(64, sizeDp))).apply();
+    }
+
+    public int getCrosshairGap() {
+        return Math.max(0, Math.min(24, prefs.getInt(KEY_CROSSHAIR_GAP, 4)));
+    }
+
+    public void setCrosshairGap(int gapDp) {
+        prefs.edit().putInt(KEY_CROSSHAIR_GAP, Math.max(0, Math.min(24, gapDp))).apply();
+    }
+
+    public int getCrosshairThickness() {
+        return Math.max(1, Math.min(8, prefs.getInt(KEY_CROSSHAIR_THICKNESS, 2)));
+    }
+
+    public void setCrosshairThickness(int thicknessDp) {
+        prefs.edit().putInt(KEY_CROSSHAIR_THICKNESS, Math.max(1, Math.min(8, thicknessDp))).apply();
+    }
+
+    public boolean isCrosshairOutlineEnabled() {
+        return prefs.getBoolean(KEY_CROSSHAIR_OUTLINE, true);
+    }
+
+    public void setCrosshairOutlineEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_CROSSHAIR_OUTLINE, enabled).apply();
+    }
+
+    public String getPingHost() {
+        return prefs.getString(KEY_PING_HOST, "").trim();
+    }
+
+    public void setPingHost(String host) {
+        String value = host == null ? "" : host.trim();
+        if (value.length() > 128) value = value.substring(0, 128);
+        prefs.edit().putString(KEY_PING_HOST, value).apply();
+    }
+
+
     public boolean isHotbarItemIconsEnabled() {
         return prefs.getBoolean(KEY_HOTBAR_ITEM_ICONS, false);
     }

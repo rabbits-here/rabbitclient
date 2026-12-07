@@ -34,6 +34,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.levimc.launcher.R;
+import org.levimc.launcher.core.mods.inbuilt.AdditionalModuleProvider;
 import org.levimc.launcher.core.mods.inbuilt.BedrockFeatureModuleProvider;
 import org.levimc.launcher.core.mods.inbuilt.InbuiltModuleProvider;
 import org.levimc.launcher.core.mods.inbuilt.UnifiedMod;
@@ -1205,6 +1206,7 @@ public class ModMenuOverlay {
         favoriteKeys.addAll(manager.getFavoriteModKeys());
         allMods.addAll(InbuiltModuleProvider.load(activity));
         allMods.addAll(BedrockFeatureModuleProvider.load(activity));
+        allMods.addAll(AdditionalModuleProvider.load(activity));
 
         applyFilters();
     }

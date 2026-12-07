@@ -44,6 +44,23 @@ public final class InbuiltModuleProvider {
     private static final String CFG_HOTBAR_SLOT_ENABLED = "enabled";
     private static final String CFG_HOTBAR_SLOT_SIZE = "size";
     private static final String CFG_HOTBAR_SLOT_OPACITY = "opacity";
+    private static final String CFG_RANK_BADGE = "rank_badge";
+    private static final String CFG_RANK_BADGE_DISCORD = "rank_badge_discord";
+    private static final String CFG_CPS_SPLIT = "cps_split";
+    private static final String CFG_FPS_GRAPH = "fps_graph";
+    private static final String CFG_FPS_MINMAX = "fps_minmax";
+    private static final String CFG_SYSTEM_CLOCK = "system_clock";
+    private static final String CFG_SYSTEM_CLOCK_24H = "system_clock_24h";
+    private static final String CFG_SYSTEM_TIMER = "system_timer";
+    private static final String CFG_SYSTEM_RAM = "system_ram";
+    private static final String CFG_CROSSHAIR_STYLE = "crosshair_style";
+    private static final String CFG_CROSSHAIR_COLOR = "crosshair_color";
+    private static final String CFG_CROSSHAIR_SIZE = "crosshair_size";
+    private static final String CFG_CROSSHAIR_GAP = "crosshair_gap";
+    private static final String CFG_CROSSHAIR_THICKNESS = "crosshair_thickness";
+    private static final String CFG_CROSSHAIR_OUTLINE = "crosshair_outline";
+    private static final String CFG_PING_HOST = "ping_host";
+    private static final String CFG_FOV_VALUE = "fov_value";
 
     private InbuiltModuleProvider() {
     }
@@ -78,6 +95,33 @@ public final class InbuiltModuleProvider {
         mods.add(create(activity, manager, overlayManager, ModIds.CPS_DISPLAY,
                 R.string.inbuilt_mod_cps_display, R.string.inbuilt_mod_cps_display_desc,
                 groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.SYSTEM_INFO,
+                R.string.inbuilt_mod_system_info, R.string.inbuilt_mod_system_info_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.RANK_BADGE,
+                R.string.inbuilt_mod_rank_badge, R.string.inbuilt_mod_rank_badge_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.CUSTOM_CROSSHAIR,
+                R.string.inbuilt_mod_custom_crosshair, R.string.inbuilt_mod_custom_crosshair_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.PING_DISPLAY,
+                R.string.inbuilt_mod_ping_display, R.string.inbuilt_mod_ping_display_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.SCREENSHOT,
+                R.string.inbuilt_mod_screenshot, R.string.inbuilt_mod_screenshot_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.SHOW_COORDINATES,
+                R.string.inbuilt_mod_show_coordinates, R.string.inbuilt_mod_show_coordinates_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.FULLBRIGHT,
+                R.string.inbuilt_mod_fullbright, R.string.inbuilt_mod_fullbright_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.FOV_CHANGER,
+                R.string.inbuilt_mod_fov_changer, R.string.inbuilt_mod_fov_changer_desc,
+                groupName));
+        mods.add(create(activity, manager, overlayManager, ModIds.STOPWATCH,
+                R.string.inbuilt_mod_stopwatch, R.string.inbuilt_mod_stopwatch_desc,
+                groupName));
         mods.add(create(activity, manager, overlayManager, ModIds.SNAPLOOK,
                 R.string.inbuilt_mod_snaplook, R.string.inbuilt_mod_snaplook_desc,
                 groupName));
@@ -103,9 +147,15 @@ public final class InbuiltModuleProvider {
     private static UnifiedMod create(Activity activity, InbuiltModManager manager,
                                      InbuiltOverlayManager overlayManager, String id,
                                      int nameRes, int descRes, String groupName) {
-        boolean active = overlayManager != null
-                ? overlayManager.isModActive(id)
-                : manager.resolveInbuiltModEnabled(id, false);
+        // These two modules are applied to Minecraft's own settings before a launch instead of
+        // drawing an overlay, so their toggle state comes straight from the saved preference.
+        boolean launchApplied = ModIds.SHOW_COORDINATES.equals(id) || ModIds.FULLBRIGHT.equals(id)
+                || ModIds.FOV_CHANGER.equals(id);
+        boolean active = launchApplied
+                ? manager.resolveInbuiltModEnabled(id, false)
+                : overlayManager != null
+                        ? overlayManager.isModActive(id)
+                        : manager.resolveInbuiltModEnabled(id, false);
         boolean customConfig = ModIds.MORE_BUTTONS.equals(id);
         UnifiedMod result = new UnifiedMod(
                 id,
@@ -128,7 +178,8 @@ public final class InbuiltModuleProvider {
 
     private static RuntimeConfigSchema createLocalConfigSchema(Context context, UnifiedMod mod) {
         String modId = mod.getId();
-        if (ModIds.CHICK_PET.equals(modId) || ModIds.MORE_BUTTONS.equals(modId)) return null;
+        if (ModIds.CHICK_PET.equals(modId) || ModIds.MORE_BUTTONS.equals(modId)
+                || ModIds.SHOW_COORDINATES.equals(modId) || ModIds.FULLBRIGHT.equals(modId)) return null;
         boolean hotbar = ModIds.HOTBAR_SLOT.equals(modId);
         boolean gyro = ModIds.GYRO.equals(modId);
         boolean zoom = ModIds.ZOOM.equals(modId);
@@ -142,8 +193,8 @@ public final class InbuiltModuleProvider {
                 defaultCategory = "slots";
                 categories.put(configCategory(context, "slots", R.string.mod_config_category_slots));
                 categories.put(configCategory(context, "appearance", R.string.mod_config_category_appearance));
-                nodes.put(configNode(mod, CFG_HOTBAR_ITEM_ICONS, "slots"));
-                nodes.put(configNode(mod, CFG_HOTBAR_ITEM_COUNTS, "slots"));
+                nodes.put(configNode(context, mod, CFG_HOTBAR_ITEM_ICONS, "slots"));
+                nodes.put(configNode(context, mod, CFG_HOTBAR_ITEM_COUNTS, "slots"));
                 JSONArray slots = new JSONArray();
                 for (int slot = 1; slot <= 9; slot++) {
                     String key = hotbarSlotConfigKey(slot, CFG_HOTBAR_SLOT_ENABLED);
@@ -153,9 +204,9 @@ public final class InbuiltModuleProvider {
                     nodes.put(new JSONObject().put("id", section).put("type", "section")
                             .put("category", "appearance").put("collapsible", true)
                             .put("title", context.getString(R.string.mod_config_hotbar_slot_section, slot)));
-                    nodes.put(configNode(mod, hotbarSlotConfigKey(slot, CFG_HOTBAR_SLOT_SIZE), "appearance")
+                    nodes.put(configNode(context, mod, hotbarSlotConfigKey(slot, CFG_HOTBAR_SLOT_SIZE), "appearance")
                             .put("section", section));
-                    nodes.put(configNode(mod, hotbarSlotConfigKey(slot, CFG_HOTBAR_SLOT_OPACITY), "appearance")
+                    nodes.put(configNode(context, mod, hotbarSlotConfigKey(slot, CFG_HOTBAR_SLOT_OPACITY), "appearance")
                             .put("section", section));
                 }
                 nodes.put(new JSONObject().put("id", "visible_slots").put("type", "toggle_group")
@@ -184,8 +235,15 @@ public final class InbuiltModuleProvider {
                     category = "motion";
                 } else if (CFG_ZOOM_LEVEL.equals(config.key) || CFG_ZOOM_TRANSITION.equals(config.key)) {
                     category = "zoom";
+                } else if (CFG_FOV_VALUE.equals(config.key)
+                        || CFG_RANK_BADGE.equals(config.key) || CFG_CPS_SPLIT.equals(config.key)
+                        || CFG_FPS_GRAPH.equals(config.key) || CFG_FPS_MINMAX.equals(config.key)
+                        || CFG_SYSTEM_CLOCK.equals(config.key) || CFG_SYSTEM_CLOCK_24H.equals(config.key)
+                        || CFG_SYSTEM_TIMER.equals(config.key) || CFG_SYSTEM_RAM.equals(config.key)
+                        || config.key.startsWith("crosshair_")) {
+                    category = "appearance";
                 }
-                nodes.put(configNode(mod, config.key, category));
+                nodes.put(configNode(context, mod, config.key, category));
             }
             return RuntimeConfigSchema.parse(new JSONObject().put("version", 2)
                     .put("default_category", defaultCategory)
@@ -199,13 +257,15 @@ public final class InbuiltModuleProvider {
         return new JSONObject().put("id", id).put("title", context.getString(titleRes));
     }
 
-    private static JSONObject configNode(UnifiedMod mod, String key, String category) throws JSONException {
+    private static JSONObject configNode(Context context, UnifiedMod mod, String key, String category) throws JSONException {
         UnifiedMod.ConfigEntry config = mod.findConfigEntry(key);
         String type;
         switch (config.type) {
             case TOGGLE: type = "toggle"; break;
             case KEYBIND: type = "keybind"; break;
             case BUTTON: type = "button"; break;
+            case RADIO: type = "choice"; break;
+            case TEXT: type = "text"; break;
             default: type = "slider_int"; break;
         }
         JSONObject node = new JSONObject().put("id", key).put("key", key)
@@ -213,6 +273,35 @@ public final class InbuiltModuleProvider {
                 .put("type", type)
                 .put("default_value", config.defaultValue)
                 .put("min_value", config.minValue).put("max_value", config.maxValue);
+        if (CFG_CROSSHAIR_STYLE.equals(key)) {
+            JSONArray options = new JSONArray();
+            options.put(configChoice("cross", context.getString(R.string.mod_crosshair_style_cross)));
+            options.put(configChoice("dot", context.getString(R.string.mod_crosshair_style_dot)));
+            options.put(configChoice("ring", context.getString(R.string.mod_crosshair_style_ring)));
+            options.put(configChoice("hybrid", context.getString(R.string.mod_crosshair_style_hybrid)));
+            node.put("style", "segmented").put("options", options);
+        }
+        if (CFG_CROSSHAIR_COLOR.equals(key)) {
+            JSONArray options = new JSONArray();
+            options.put(configChoice("white", context.getString(R.string.mod_crosshair_color_white)));
+            options.put(configChoice("green", context.getString(R.string.mod_crosshair_color_green)));
+            options.put(configChoice("cyan", context.getString(R.string.mod_crosshair_color_cyan)));
+            options.put(configChoice("pink", context.getString(R.string.mod_crosshair_color_pink)));
+            options.put(configChoice("purple", context.getString(R.string.mod_crosshair_color_purple)));
+            options.put(configChoice("red", context.getString(R.string.mod_crosshair_color_red)));
+            node.put("style", "dropdown").put("options", options);
+        }
+        if (CFG_PING_HOST.equals(key)) {
+            node.put("placeholder", context.getString(R.string.mod_config_ping_host_placeholder))
+                    .put("max_length", 128);
+        }
+        if (CFG_RANK_BADGE.equals(key)) {
+            JSONArray options = new JSONArray();
+            options.put(configChoice(InbuiltModManager.RANK_BADGE_MEMBER, context.getString(R.string.mod_rank_member)));
+            options.put(configChoice(InbuiltModManager.RANK_BADGE_BOOSTER, context.getString(R.string.mod_rank_booster)));
+            options.put(configChoice(InbuiltModManager.RANK_BADGE_OWNER, context.getString(R.string.mod_rank_owner)));
+            node.put("style", "segmented").put("options", options);
+        }
         if (!config.dependsOn.isEmpty()) {
             node.put("enabled_when", new JSONArray().put(new JSONObject()
                     .put("key", config.dependsOn).put("op", "truthy")));
@@ -220,11 +309,24 @@ public final class InbuiltModuleProvider {
         return node;
     }
 
+    private static JSONObject configChoice(String value, String label) throws JSONException {
+        return new JSONObject().put("value", value).put("label", label);
+    }
+
     private static List<UnifiedMod.ConfigEntry> createConfigs(Context context,
                                                               InbuiltModManager manager,
                                                               String modId) {
         List<UnifiedMod.ConfigEntry> configs = new ArrayList<>();
         if (ModIds.MORE_BUTTONS.equals(modId)) return configs;
+        if (ModIds.SHOW_COORDINATES.equals(modId) || ModIds.FULLBRIGHT.equals(modId)) return configs;
+        if (ModIds.FOV_CHANGER.equals(modId)) {
+            configs.add(config(CFG_FOV_VALUE,
+                    context.getString(R.string.mod_config_fov_value),
+                    UnifiedMod.ConfigType.SLIDER_INT,
+                    "60", "30", "110",
+                    String.valueOf(manager.getFovChangerValue())));
+            return configs;
+        }
         if (ModIds.POJAV_CONTROLS.equals(modId)) {
             configs.add(activationKeybind(context, manager, modId));
             configs.add(config(CFG_EDIT_CONTROLS,
@@ -232,10 +334,11 @@ public final class InbuiltModuleProvider {
                     UnifiedMod.ConfigType.BUTTON, "", "", "", ""));
             return configs;
         }
-        if (!ModIds.CHICK_PET.equals(modId)) {
+        if (!ModIds.CHICK_PET.equals(modId) && !ModIds.CUSTOM_CROSSHAIR.equals(modId)) {
             if (!ModIds.HOTBAR_SLOT.equals(modId)) {
                 configs.add(config(CFG_OVERLAY_SIZE,
                         context.getString(ModIds.FPS_DISPLAY.equals(modId) || ModIds.CPS_DISPLAY.equals(modId)
+                                || ModIds.PING_DISPLAY.equals(modId)
                                 ? R.string.mod_config_display_size_dp : R.string.mod_config_overlay_button_size_dp),
                         UnifiedMod.ConfigType.SLIDER_INT,
                         "56", "20", "100",
@@ -256,6 +359,103 @@ public final class InbuiltModuleProvider {
                     UnifiedMod.ConfigType.TOGGLE,
                     "false", "", "",
                     String.valueOf(manager.isOverlayShowEverywhere(modId))));
+        }
+
+        if (ModIds.CUSTOM_CROSSHAIR.equals(modId)) {
+            configs.add(config(CFG_CROSSHAIR_STYLE,
+                    context.getString(R.string.mod_config_crosshair_style),
+                    UnifiedMod.ConfigType.RADIO,
+                    "cross", "", "",
+                    manager.getCrosshairStyle()));
+            configs.add(config(CFG_CROSSHAIR_COLOR,
+                    context.getString(R.string.mod_config_crosshair_color),
+                    UnifiedMod.ConfigType.RADIO,
+                    "white", "", "",
+                    manager.getCrosshairColor()));
+            configs.add(config(CFG_CROSSHAIR_SIZE,
+                    context.getString(R.string.mod_config_crosshair_size),
+                    UnifiedMod.ConfigType.SLIDER_INT,
+                    "22", "8", "64",
+                    String.valueOf(manager.getCrosshairSize())));
+            configs.add(config(CFG_CROSSHAIR_GAP,
+                    context.getString(R.string.mod_config_crosshair_gap),
+                    UnifiedMod.ConfigType.SLIDER_INT,
+                    "4", "0", "24",
+                    String.valueOf(manager.getCrosshairGap())));
+            configs.add(config(CFG_CROSSHAIR_THICKNESS,
+                    context.getString(R.string.mod_config_crosshair_thickness),
+                    UnifiedMod.ConfigType.SLIDER_INT,
+                    "2", "1", "8",
+                    String.valueOf(manager.getCrosshairThickness())));
+            configs.add(config(CFG_CROSSHAIR_OUTLINE,
+                    context.getString(R.string.mod_config_crosshair_outline),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "true", "", "",
+                    String.valueOf(manager.isCrosshairOutlineEnabled())));
+        }
+
+        if (ModIds.PING_DISPLAY.equals(modId)) {
+            configs.add(config(CFG_PING_HOST,
+                    context.getString(R.string.mod_config_ping_host),
+                    UnifiedMod.ConfigType.TEXT,
+                    "", "", "",
+                    manager.getPingHost()));
+        }
+
+        if (ModIds.RANK_BADGE.equals(modId)) {
+            configs.add(config(CFG_RANK_BADGE,
+                    context.getString(R.string.mod_config_rank_badge),
+                    UnifiedMod.ConfigType.RADIO,
+                    InbuiltModManager.RANK_BADGE_MEMBER, "", "",
+                    manager.getRankBadgeRank()));
+            configs.add(config(CFG_RANK_BADGE_DISCORD,
+                    context.getString(R.string.mod_config_rank_badge_discord),
+                    UnifiedMod.ConfigType.BUTTON,
+                    "", "", "", ""));
+        }
+
+        if (ModIds.CPS_DISPLAY.equals(modId)) {
+            configs.add(config(CFG_CPS_SPLIT,
+                    context.getString(R.string.mod_config_cps_separate),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "false", "", "",
+                    String.valueOf(manager.isCpsSeparateSides())));
+        }
+
+        if (ModIds.FPS_DISPLAY.equals(modId)) {
+            configs.add(config(CFG_FPS_GRAPH,
+                    context.getString(R.string.mod_config_fps_graph),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "false", "", "",
+                    String.valueOf(manager.isFpsGraphEnabled())));
+            configs.add(config(CFG_FPS_MINMAX,
+                    context.getString(R.string.mod_config_fps_minmax),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "false", "", "",
+                    String.valueOf(manager.isFpsMinMaxEnabled())));
+        }
+
+        if (ModIds.SYSTEM_INFO.equals(modId)) {
+            configs.add(config(CFG_SYSTEM_CLOCK,
+                    context.getString(R.string.mod_config_system_clock),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "true", "", "",
+                    String.valueOf(manager.isSystemClockEnabled())));
+            configs.add(config(CFG_SYSTEM_CLOCK_24H,
+                    context.getString(R.string.mod_config_system_clock_24h),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "true", "", "",
+                    String.valueOf(manager.isSystemClock24Hour())));
+            configs.add(config(CFG_SYSTEM_TIMER,
+                    context.getString(R.string.mod_config_system_timer),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "true", "", "",
+                    String.valueOf(manager.isSystemTimerEnabled())));
+            configs.add(config(CFG_SYSTEM_RAM,
+                    context.getString(R.string.mod_config_system_ram),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "true", "", "",
+                    String.valueOf(manager.isSystemRamEnabled())));
         }
 
         if (ModIds.TOGGLE_HUD.equals(modId)) {
@@ -424,6 +624,64 @@ public final class InbuiltModuleProvider {
                 break;
             case CFG_OVERLAY_SHOW_EVERYWHERE:
                 manager.setOverlayShowEverywhere(mod.getId(), parseBoolean(value));
+                break;
+            case CFG_RANK_BADGE:
+                manager.setRankBadgeRank(value);
+                InbuiltOverlayManager rankOverlayManager = InbuiltOverlayManager.getInstance();
+                if (rankOverlayManager != null) rankOverlayManager.applyConfigurationChanges(ModIds.RANK_BADGE);
+                break;
+            case CFG_RANK_BADGE_DISCORD:
+                InbuiltOverlayManager discordOverlayManager = InbuiltOverlayManager.getInstance();
+                if (discordOverlayManager != null) discordOverlayManager.linkDiscordRank();
+                break;
+            case CFG_CPS_SPLIT:
+                manager.setCpsSeparateSides(parseBoolean(value));
+                InbuiltOverlayManager cpsManager = InbuiltOverlayManager.getInstance();
+                if (cpsManager != null) cpsManager.applyConfigurationChanges(ModIds.CPS_DISPLAY);
+                break;
+            case CFG_FPS_GRAPH:
+                manager.setFpsGraphEnabled(parseBoolean(value));
+                InbuiltOverlayManager fpsGraphManager = InbuiltOverlayManager.getInstance();
+                if (fpsGraphManager != null) fpsGraphManager.applyConfigurationChanges(ModIds.FPS_DISPLAY);
+                break;
+            case CFG_FPS_MINMAX:
+                manager.setFpsMinMaxEnabled(parseBoolean(value));
+                InbuiltOverlayManager fpsMinMaxManager = InbuiltOverlayManager.getInstance();
+                if (fpsMinMaxManager != null) fpsMinMaxManager.applyConfigurationChanges(ModIds.FPS_DISPLAY);
+                break;
+            case CFG_CROSSHAIR_STYLE:
+            case CFG_CROSSHAIR_COLOR:
+            case CFG_CROSSHAIR_SIZE:
+            case CFG_CROSSHAIR_GAP:
+            case CFG_CROSSHAIR_THICKNESS:
+            case CFG_CROSSHAIR_OUTLINE:
+                if (CFG_CROSSHAIR_STYLE.equals(config.key)) manager.setCrosshairStyle(value);
+                else if (CFG_CROSSHAIR_COLOR.equals(config.key)) manager.setCrosshairColor(value);
+                else if (CFG_CROSSHAIR_SIZE.equals(config.key)) manager.setCrosshairSize(parseInt(value, manager.getCrosshairSize()));
+                else if (CFG_CROSSHAIR_GAP.equals(config.key)) manager.setCrosshairGap(parseInt(value, manager.getCrosshairGap()));
+                else if (CFG_CROSSHAIR_THICKNESS.equals(config.key)) manager.setCrosshairThickness(parseInt(value, manager.getCrosshairThickness()));
+                else manager.setCrosshairOutlineEnabled(parseBoolean(value));
+                InbuiltOverlayManager crosshairManager = InbuiltOverlayManager.getInstance();
+                if (crosshairManager != null) crosshairManager.applyConfigurationChanges(ModIds.CUSTOM_CROSSHAIR);
+                break;
+            case CFG_FOV_VALUE:
+                manager.setFovChangerValue(parseInt(value, manager.getFovChangerValue()));
+                break;
+            case CFG_PING_HOST:
+                manager.setPingHost(value);
+                InbuiltOverlayManager pingManager = InbuiltOverlayManager.getInstance();
+                if (pingManager != null) pingManager.applyConfigurationChanges(ModIds.PING_DISPLAY);
+                break;
+            case CFG_SYSTEM_CLOCK:
+            case CFG_SYSTEM_CLOCK_24H:
+            case CFG_SYSTEM_TIMER:
+            case CFG_SYSTEM_RAM:
+                if (CFG_SYSTEM_CLOCK.equals(config.key)) manager.setSystemClockEnabled(parseBoolean(value));
+                else if (CFG_SYSTEM_CLOCK_24H.equals(config.key)) manager.setSystemClock24Hour(parseBoolean(value));
+                else if (CFG_SYSTEM_TIMER.equals(config.key)) manager.setSystemTimerEnabled(parseBoolean(value));
+                else manager.setSystemRamEnabled(parseBoolean(value));
+                InbuiltOverlayManager systemManager = InbuiltOverlayManager.getInstance();
+                if (systemManager != null) systemManager.applyConfigurationChanges(ModIds.SYSTEM_INFO);
                 break;
             case CFG_HIDE_LAUNCHER_HUD:
                 manager.setLauncherHudHideEnabled(parseBoolean(value));

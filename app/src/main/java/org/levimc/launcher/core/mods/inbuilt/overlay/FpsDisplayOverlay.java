@@ -33,7 +33,10 @@ public class FpsDisplayOverlay {
     private boolean isShowing = false;
     private boolean runtimeActive = true;
     private boolean updatesRunning;
-    private int lastDisplayValue = Integer.MIN_VALUE;
+    private String lastDisplayText = null;
+    private int minFps = Integer.MAX_VALUE;
+    private int maxFps = -1;
+    private final java.util.ArrayDeque<Integer> fpsHistory = new java.util.ArrayDeque<>();
     private Runnable pendingShowRunnable;
     private boolean initialized = false;
 
@@ -159,11 +162,42 @@ public class FpsDisplayOverlay {
     private void updateDisplay() {
         if (statsText == null) return;
         int value = initialized && FpsMod.nativeIsInitialized() ? FpsMod.nativeGetFps() : -1;
-        if (lastDisplayValue == value) return;
-        lastDisplayValue = value;
-        statsText.setText(value >= 0 ? activity.getString(R.string.mod_overlay_fps_value, value)
-                : activity.getString(R.string.mod_overlay_fps_unknown));
+        if (value >= 0) {
+            minFps = Math.min(minFps, value);
+            maxFps = Math.max(maxFps, value);
+            fpsHistory.addLast(value);
+            while (fpsHistory.size() > 48) fpsHistory.removeFirst();
+        }
+        String text = buildText(value);
+        if (text.equals(lastDisplayText)) return;
+        lastDisplayText = text;
+        statsText.setText(text);
         statsText.post(() -> { if (canUpdate()) clampCurrentPosition(false); });
+    }
+
+    private String buildText(int value) {
+        if (value < 0) return activity.getString(R.string.mod_overlay_fps_unknown);
+        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+        String text;
+        if (manager.isFpsMinMaxEnabled()) {
+            text = activity.getString(R.string.mod_overlay_fps_minmax, value,
+                    minFps == Integer.MAX_VALUE ? value : minFps, Math.max(maxFps, value));
+        } else {
+            text = activity.getString(R.string.mod_overlay_fps_value, value);
+        }
+        if (manager.isFpsGraphEnabled()) text = text + "\n" + sparkline();
+        return text;
+    }
+
+    /** One bar per sample, 0 to 120 FPS mapped onto eight block characters. */
+    private String sparkline() {
+        String levels = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
+        StringBuilder graph = new StringBuilder(fpsHistory.size());
+        for (int fps : fpsHistory) {
+            int level = Math.max(0, Math.min(levels.length() - 1, Math.round(fps / 15f)));
+            graph.append(levels.charAt(level));
+        }
+        return graph.toString();
     }
 
     private void applyOpacity() {
@@ -323,7 +357,10 @@ public class FpsDisplayOverlay {
         handler.removeCallbacks(initializeRunnable);
         updatesRunning = false;
         handler.removeCallbacks(updateRunnable);
-        lastDisplayValue = Integer.MIN_VALUE;
+        lastDisplayText = null;
+        minFps = Integer.MAX_VALUE;
+        maxFps = -1;
+        fpsHistory.clear();
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
             pendingShowRunnable = null;
@@ -350,6 +387,7 @@ public class FpsDisplayOverlay {
         applyOpacity();
         updateLockState();
         applySize();
+        updateDisplay();
     }
 
     public void setVisibility(int visibility) {

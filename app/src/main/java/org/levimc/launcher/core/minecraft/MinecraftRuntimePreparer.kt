@@ -160,6 +160,17 @@ object MinecraftRuntimePreparer {
             throw RuntimeException("Failed to prepare bundled native-mod packs", error)
         }
 
+        try {
+            val moduleSettings = org.levimc.launcher.core.mods.inbuilt.BedrockClientSettings.applyForLaunch(
+                context.applicationContext,
+                MinecraftLauncher.getStorageProfileId(version),
+                version.versionIsolation
+            )
+            if (moduleSettings != null) listener.onLog(moduleSettings)
+        } catch (error: Throwable) {
+            trace.warning("Module settings could not be applied", error.message ?: error.javaClass.simpleName)
+        }
+
         listener.onProgress(100, "Runtime ready", "Entering Minecraft")
         trace.milestone("Runtime preparation finished")
         return PreparedRuntime(version, gameManager, nativeModResult.skippedIncompatibleMods)

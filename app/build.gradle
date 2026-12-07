@@ -13,6 +13,15 @@ if (localPropertiesFile.exists()) {
 
 def curseForgeApiKey = localProperties.getProperty('curseforge.api_key', '').trim()
 
+// Discord OAuth2 application ID used to read the account's rank (member, booster or
+// owner) from the Rabbit Discord server roles. Client IDs are public; the
+// application must register http://localhost:53682/discord-callback as a redirect.
+// Set discord.client_id in local.properties, or DISCORD_CLIENT_ID for CI.
+def discordClientId = localProperties.getProperty('discord.client_id', '').trim()
+if (discordClientId.isEmpty()) {
+    discordClientId = (System.getenv('DISCORD_CLIENT_ID') ?: '').trim()
+}
+
 // Fallback for local debug builds only: the obfuscated development key
 // embedded for Rabbit Client (base64, then XOR 0xAF). Release and beta builds, and
 // every CI build, keep using the key from local.properties (CI fills it from
@@ -61,6 +70,7 @@ android {
         versionName getGitTag()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "String", "CURSEFORGE_API_KEY", groovy.json.JsonOutput.toJson(curseForgeApiKey)
+        buildConfigField "String", "DISCORD_CLIENT_ID", groovy.json.JsonOutput.toJson(discordClientId)
         ndk {
             //noinspection ChromeOsAbiSupport
             abiFilters 'arm64-v8a'

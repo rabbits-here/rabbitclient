@@ -9,6 +9,15 @@ public final class ModIds {
     public static final String ZOOM = "zoom";
     public static final String FPS_DISPLAY = "fps_display";
     public static final String CPS_DISPLAY = "cps_display";
+    public static final String SYSTEM_INFO = "system_info";
+    public static final String RANK_BADGE = "rank_badge";
+    public static final String CUSTOM_CROSSHAIR = "custom_crosshair";
+    public static final String PING_DISPLAY = "ping_display";
+    public static final String SCREENSHOT = "screenshot";
+    public static final String SHOW_COORDINATES = "coordinates_display";
+    public static final String FULLBRIGHT = "fullbright";
+    public static final String FOV_CHANGER = "fov_changer";
+    public static final String STOPWATCH = "stopwatch";
     public static final String SNAPLOOK = "snaplook";
     public static final String VIRTUAL_CURSOR = "virtual_cursor";
     public static final String GYRO = "gyro";

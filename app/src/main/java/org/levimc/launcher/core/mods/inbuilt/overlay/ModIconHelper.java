@@ -14,6 +14,14 @@ public class ModIconHelper {
             case ModIds.ZOOM -> R.drawable.ic_zoom_normal;
             case ModIds.FPS_DISPLAY -> R.drawable.ic_fps;
             case ModIds.CPS_DISPLAY -> R.drawable.ic_cps;
+            case ModIds.RANK_BADGE -> R.drawable.rank_badge_member;
+            case ModIds.CUSTOM_CROSSHAIR -> R.drawable.ic_crosshair;
+            case ModIds.PING_DISPLAY -> R.drawable.ic_ping;
+            case ModIds.SCREENSHOT -> R.drawable.ic_screenshot_white;
+            case ModIds.SHOW_COORDINATES -> R.drawable.ic_coordinates;
+            case ModIds.FULLBRIGHT -> R.drawable.ic_fullbright;
+            case ModIds.FOV_CHANGER -> R.drawable.ic_fov;
+            case ModIds.STOPWATCH -> R.drawable.ic_stopwatch;
             case ModIds.SNAPLOOK -> R.drawable.ic_snaplook_normal;
             case ModIds.VIRTUAL_CURSOR -> R.drawable.ic_virtual_cursor;
             case ModIds.GYRO -> R.drawable.ic_gyro_normal;

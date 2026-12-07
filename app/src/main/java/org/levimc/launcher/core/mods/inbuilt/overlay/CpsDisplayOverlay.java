@@ -30,7 +30,8 @@ public class CpsDisplayOverlay {
     private final Activity activity;
     private final WindowManager windowManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final List<Double> clickTimes = new ArrayList<>();
+    private final List<Double> leftClicks = new ArrayList<>();
+    private final List<Double> rightClicks = new ArrayList<>();
 
     private View overlayView;
     private TextView statsText;
@@ -38,7 +39,7 @@ public class CpsDisplayOverlay {
     private boolean isShowing = false;
     private boolean runtimeActive = true;
     private boolean updatesRunning;
-    private int lastDisplayValue = Integer.MIN_VALUE;
+    private String lastDisplayText = null;
     private Runnable pendingShowRunnable;
 
     private float initialX, initialY;
@@ -64,11 +65,21 @@ public class CpsDisplayOverlay {
     }
 
     public void registerClick() {
-        synchronized (clickTimes) {
+        registerClick(true);
+    }
+
+    public void registerClick(boolean left) {
+        List<Double> clicks = left ? leftClicks : rightClicks;
+        synchronized (clicks) {
             double now = getTime();
-            clickTimes.removeIf(time -> now - time > CPS_WINDOW);
-            clickTimes.add(now);
+            clicks.removeIf(time -> now - time > CPS_WINDOW);
+            clicks.add(now);
         }
+    }
+
+    private boolean isLeftTouch(MotionEvent event) {
+        float half = activity.getResources().getDisplayMetrics().widthPixels / 2f;
+        return event.getX(event.getActionIndex()) < half;
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
@@ -79,7 +90,7 @@ public class CpsDisplayOverlay {
         
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             if (buttonState == 0) {
-                registerClick();
+                registerClick(isLeftTouch(event));
                 return true;
             }
         }
@@ -96,11 +107,11 @@ public class CpsDisplayOverlay {
             int buttonState = event.getButtonState();
             if ((buttonState & MotionEvent.BUTTON_PRIMARY) != 0 && 
                 (lastButtonState & MotionEvent.BUTTON_PRIMARY) == 0) {
-                registerClick();
+                registerClick(true);
             }
             if ((buttonState & MotionEvent.BUTTON_SECONDARY) != 0 && 
                 (lastButtonState & MotionEvent.BUTTON_SECONDARY) == 0) {
-                registerClick();
+                registerClick(false);
             }
             lastButtonState = buttonState;
             return true;
@@ -113,7 +124,7 @@ public class CpsDisplayOverlay {
             int buttonState = event.getButtonState();
             if ((buttonState & MotionEvent.BUTTON_PRIMARY) != 0 && 
                 (lastButtonState & MotionEvent.BUTTON_PRIMARY) == 0) {
-                registerClick();
+                registerClick(true);
                 lastButtonState = buttonState;
                 return true;
             }
@@ -126,16 +137,16 @@ public class CpsDisplayOverlay {
         return System.nanoTime() / 1_000_000_000.0;
     }
 
-    private int getCps() {
-        synchronized (clickTimes) {
+    private int getCps(List<Double> clicks) {
+        synchronized (clicks) {
             double now = getTime();
-            Iterator<Double> it = clickTimes.iterator();
+            Iterator<Double> it = clicks.iterator();
             while (it.hasNext()) {
                 if (now - it.next() > CPS_WINDOW) {
                     it.remove();
                 }
             }
-            return clickTimes.size();
+            return clicks.size();
         }
     }
 
@@ -227,10 +238,18 @@ public class CpsDisplayOverlay {
 
     private void updateDisplay() {
         if (statsText == null) return;
-        int value = getCps();
-        if (lastDisplayValue == value) return;
-        lastDisplayValue = value;
-        statsText.setText(activity.getString(R.string.mod_overlay_cps_value, value));
+        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+        String text;
+        if (manager.isCpsSeparateSides()) {
+            text = activity.getString(R.string.mod_overlay_cps_lr_value,
+                    getCps(leftClicks), getCps(rightClicks));
+        } else {
+            text = activity.getString(R.string.mod_overlay_cps_value,
+                    getCps(leftClicks) + getCps(rightClicks));
+        }
+        if (text.equals(lastDisplayText)) return;
+        lastDisplayText = text;
+        statsText.setText(text);
         statsText.post(() -> { if (canUpdate()) clampCurrentPosition(false); });
     }
 
@@ -390,7 +409,7 @@ public class CpsDisplayOverlay {
     public void hide() {
         updatesRunning = false;
         handler.removeCallbacks(updateRunnable);
-        lastDisplayValue = Integer.MIN_VALUE;
+        lastDisplayText = null;
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
             pendingShowRunnable = null;
@@ -410,8 +429,11 @@ public class CpsDisplayOverlay {
         } catch (Exception ignored) {}
         overlayView = null;
         statsText = null;
-        synchronized (clickTimes) {
-            clickTimes.clear();
+        synchronized (leftClicks) {
+            leftClicks.clear();
+        }
+        synchronized (rightClicks) {
+            rightClicks.clear();
         }
     }
 
