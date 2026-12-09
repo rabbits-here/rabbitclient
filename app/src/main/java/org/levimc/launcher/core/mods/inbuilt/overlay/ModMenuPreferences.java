@@ -21,8 +21,8 @@ final class ModMenuPreferences {
     int accentSource() { return number("accent_source", 0, 0, 1); }
     int customAccent() { return prefs.getInt("accent", 0xFF737380) | 0xFF000000; }
     int palette() { return number("palette", 0, 0, ModMenuTheme.PRESETS.length - 1); }
-    int elementRadius() { return number("element_radius", 8, 3, 14); }
-    int radius() { return number("radius", 14, 6, 22); }
+    int elementRadius() { return number("element_radius", 12, 3, 14); }
+    int radius() { return number("radius", 20, 6, 22); }
     int textScale() { return number("text_scale", 100, 85, 135); }
     int width(boolean compact) { return number(compact ? "list_width" : "width", compact ? 52 : 100, 35, 100); }
     int height() { return number("height", 100, 55, 100); }

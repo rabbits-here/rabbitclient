@@ -85,7 +85,6 @@ final class ModMenuSettingsView {
             changed.run();
         });
         String[] names = ModMenuTheme.PRESETS.clone();
-        names[0] = context.getString(R.string.mw_neutral);
         choose(R.string.mw_palette, R.string.mw_palette_hint, names, prefs.palette(), value -> {
             prefs.put("palette", value);
             prefs.put("theme", value == 1 ? 2 : 1);

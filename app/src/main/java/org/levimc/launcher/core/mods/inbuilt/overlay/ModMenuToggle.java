@@ -49,27 +49,31 @@ public final class ModMenuToggle extends CompoundButton {
 
     @Override protected void onDraw(Canvas canvas) {
         if (palette == null) return;
-        float width = dp(36), height = dp(21);
-        float left = (getWidth() - width) / 2f;
-        float top = (getHeight() - height) / 2f;
-        track.set(left, top, left + width, top + height);
-        paint.setStyle(Paint.Style.FILL);
-        int off = palette.dark ? 0xFF44444D : 0xFFB0B0B8;
-        paint.setColor(ModMenuTheme.mix(off, palette.primary, position));
-        paint.setAlpha(isEnabled() ? 255 : 130);
-        canvas.drawRoundRect(track, height / 2, height / 2, paint);
-        paint.setColor(0xFFF8F8FA);
-        paint.setAlpha(isEnabled() ? 255 : 160);
-        float travel = width - height;
-        if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) travel *= -1;
-        float start = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? left + width - height / 2 : left + height / 2;
-        canvas.drawCircle(start + travel * position, top + height / 2, dp(8f), paint);
+        float size = dp(20);
+        float left = (getWidth() - size) / 2f;
+        float top = (getHeight() - size) / 2f;
+        track.set(left, top, left + size, top + size);
+        float centerX = left + size / 2f;
+        float centerY = top + size / 2f;
+        float stroke = dp(1.5f);
+        int alpha = isEnabled() ? 255 : 130;
+        int offRing = palette.dark ? 0xFF7C7090 : 0xFF9C90B4;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        paint.setColor(ModMenuTheme.mix(offRing, palette.accent, position));
+        paint.setAlpha(alpha);
+        canvas.drawCircle(centerX, centerY, size / 2f - stroke / 2f, paint);
+        if (position > 0.01f) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(palette.accent);
+            paint.setAlpha(Math.round(alpha * position));
+            canvas.drawCircle(centerX, centerY, dp(5f) * position, paint);
+        }
         if (isFocused()) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(1));
             paint.setColor(palette.accent);
-            track.inset(-dp(2), -dp(2));
-            canvas.drawRoundRect(track, dp(12), dp(12), paint);
+            canvas.drawCircle(centerX, centerY, size / 2f + dp(3), paint);
         }
         paint.setAlpha(255);
     }

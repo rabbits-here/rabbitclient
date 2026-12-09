@@ -23,10 +23,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import org.levimc.launcher.R;
 
 final class ModMenuTheme {
-    static final String[] PRESETS = {"Dark", "Light", "Rose", "Plant", "Red", "Indigo", "Sky", "Violet", "Amber", "Emerald", "Midnight", "Crimson", "Monokai Pro", "Cotton Candy", "Mellowsi", "Rainbow"};
+    static final String[] PRESETS = {"Blueberry", "Light", "Rose", "Plant", "Red", "Indigo", "Sky", "Violet", "Amber", "Emerald", "Midnight", "Crimson", "Monokai Pro", "Cotton Candy", "Mellowsi", "Rainbow"};
     private static final int[][] COLORS = {
-            {0xFF101010, 0xFF121215, 0xFF18181b, 0xFF222226, 0xFF39393e, 0xFFffffff, 0xFFa1a1aa, 0xFF52525b},
-            {0xFFededee, 0xFFf1f2f5, 0xFFffffff, 0xFFf2f2f4, 0xFFd1d1d5, 0xFF18181b, 0xFF707078, 0xFF487ce8},
+            {0xFF221D2B, 0xFF1E1927, 0xFF3A3346, 0xFFE4DAF2, 0xFF4B4259, 0xFFF7F4FA, 0xFFB4A9C4, 0xFFC6AEEC},
+            {0xFFECE6F4, 0xFFE6DFF0, 0xFFF7F2FD, 0xFFF0EAF8, 0xFFD5CBE4, 0xFF221B2B, 0xFF6B6078, 0xFF8A6FBC},
             {0xFF200b15, 0xFF1b0b13, 0xFF311924, 0xFF3b222d, 0xFF59343e, 0xFFffeafa, 0xFFbd9fac, 0xFFf05f88},
             {0xFF0c1811, 0xFF0a160f, 0xFF12271b, 0xFF1b3022, 0xFF294736, 0xFFdcf8e3, 0xFF8ba998, 0xFF34bf79},
             {0xFF1c0e10, 0xFF1b0a0d, 0xFF2d171b, 0xFF362025, 0xFF513036, 0xFFfbe9ea, 0xFFc1a5a7, 0xFFed454e},
@@ -53,6 +53,7 @@ final class ModMenuTheme {
     final int buttonColor;
     final int text;
     final int secondary;
+    final int onSelected;
     final int outline;
     final int radius;
     final int corner;
@@ -78,6 +79,7 @@ final class ModMenuTheme {
         int seed = prefs.accentSource() == 1 ? prefs.customAccent() : COLORS[dark ? index : index == 0 ? 1 : index][7];
         primary = readable(seed, Color.WHITE, 4.5, Color.BLACK);
         accent = readable(seed, raised, 3.0, dark ? Color.WHITE : Color.BLACK);
+        onSelected = luminance(selected) > 0.4 ? 0xFF1B1622 : text;
         radius = prefs.radius();
         corner = prefs.elementRadius();
     }
@@ -155,7 +157,15 @@ final class ModMenuTheme {
 
     GradientDrawable panel(int opacity) {
         int alpha = Math.round(Math.max(0, Math.min(100, opacity)) * 2.55f);
-        if (!rainbow) return shape((surface & 0xFFFFFF) | alpha << 24, radius, true);
+        if (!rainbow) {
+            int top = mix(surface, Color.WHITE, dark ? 0.10f : 0.45f) & 0xFFFFFF | alpha << 24;
+            int bottom = (surface & 0xFFFFFF) | alpha << 24;
+            GradientDrawable glass = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+            glass.setCornerRadius(dp(radius));
+            glass.setStroke(dp(1), outline);
+            return glass;
+        }
         int[] colors = {0xFFCE1553, 0xFFD68C2C, 0xFFA8BB2B, 0xFF219F72, 0xFF197CAD, 0xFF4D41C8};
         for (int i = 0; i < colors.length; i++) colors[i] = colors[i] & 0xFFFFFF | alpha << 24;
         GradientDrawable drawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
