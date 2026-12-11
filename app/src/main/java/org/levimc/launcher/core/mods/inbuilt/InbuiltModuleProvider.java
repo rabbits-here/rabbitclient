@@ -44,8 +44,6 @@ public final class InbuiltModuleProvider {
     private static final String CFG_HOTBAR_SLOT_ENABLED = "enabled";
     private static final String CFG_HOTBAR_SLOT_SIZE = "size";
     private static final String CFG_HOTBAR_SLOT_OPACITY = "opacity";
-    private static final String CFG_RANK_BADGE = "rank_badge";
-    private static final String CFG_RANK_BADGE_DISCORD = "rank_badge_discord";
     private static final String CFG_CPS_SPLIT = "cps_split";
     private static final String CFG_FPS_GRAPH = "fps_graph";
     private static final String CFG_FPS_MINMAX = "fps_minmax";
@@ -97,9 +95,6 @@ public final class InbuiltModuleProvider {
                 groupName));
         mods.add(create(activity, manager, overlayManager, ModIds.SYSTEM_INFO,
                 R.string.inbuilt_mod_system_info, R.string.inbuilt_mod_system_info_desc,
-                groupName));
-        mods.add(create(activity, manager, overlayManager, ModIds.RANK_BADGE,
-                R.string.inbuilt_mod_rank_badge, R.string.inbuilt_mod_rank_badge_desc,
                 groupName));
         mods.add(create(activity, manager, overlayManager, ModIds.CUSTOM_CROSSHAIR,
                 R.string.inbuilt_mod_custom_crosshair, R.string.inbuilt_mod_custom_crosshair_desc,
@@ -236,7 +231,7 @@ public final class InbuiltModuleProvider {
                 } else if (CFG_ZOOM_LEVEL.equals(config.key) || CFG_ZOOM_TRANSITION.equals(config.key)) {
                     category = "zoom";
                 } else if (CFG_FOV_VALUE.equals(config.key)
-                        || CFG_RANK_BADGE.equals(config.key) || CFG_CPS_SPLIT.equals(config.key)
+                        || CFG_CPS_SPLIT.equals(config.key)
                         || CFG_FPS_GRAPH.equals(config.key) || CFG_FPS_MINMAX.equals(config.key)
                         || CFG_SYSTEM_CLOCK.equals(config.key) || CFG_SYSTEM_CLOCK_24H.equals(config.key)
                         || CFG_SYSTEM_TIMER.equals(config.key) || CFG_SYSTEM_RAM.equals(config.key)
@@ -294,13 +289,6 @@ public final class InbuiltModuleProvider {
         if (CFG_PING_HOST.equals(key)) {
             node.put("placeholder", context.getString(R.string.mod_config_ping_host_placeholder))
                     .put("max_length", 128);
-        }
-        if (CFG_RANK_BADGE.equals(key)) {
-            JSONArray options = new JSONArray();
-            options.put(configChoice(InbuiltModManager.RANK_BADGE_MEMBER, context.getString(R.string.mod_rank_member)));
-            options.put(configChoice(InbuiltModManager.RANK_BADGE_BOOSTER, context.getString(R.string.mod_rank_booster)));
-            options.put(configChoice(InbuiltModManager.RANK_BADGE_OWNER, context.getString(R.string.mod_rank_owner)));
-            node.put("style", "segmented").put("options", options);
         }
         if (!config.dependsOn.isEmpty()) {
             node.put("enabled_when", new JSONArray().put(new JSONObject()
@@ -400,18 +388,6 @@ public final class InbuiltModuleProvider {
                     UnifiedMod.ConfigType.TEXT,
                     "", "", "",
                     manager.getPingHost()));
-        }
-
-        if (ModIds.RANK_BADGE.equals(modId)) {
-            configs.add(config(CFG_RANK_BADGE,
-                    context.getString(R.string.mod_config_rank_badge),
-                    UnifiedMod.ConfigType.RADIO,
-                    InbuiltModManager.RANK_BADGE_MEMBER, "", "",
-                    manager.getRankBadgeRank()));
-            configs.add(config(CFG_RANK_BADGE_DISCORD,
-                    context.getString(R.string.mod_config_rank_badge_discord),
-                    UnifiedMod.ConfigType.BUTTON,
-                    "", "", "", ""));
         }
 
         if (ModIds.CPS_DISPLAY.equals(modId)) {
@@ -624,15 +600,6 @@ public final class InbuiltModuleProvider {
                 break;
             case CFG_OVERLAY_SHOW_EVERYWHERE:
                 manager.setOverlayShowEverywhere(mod.getId(), parseBoolean(value));
-                break;
-            case CFG_RANK_BADGE:
-                manager.setRankBadgeRank(value);
-                InbuiltOverlayManager rankOverlayManager = InbuiltOverlayManager.getInstance();
-                if (rankOverlayManager != null) rankOverlayManager.applyConfigurationChanges(ModIds.RANK_BADGE);
-                break;
-            case CFG_RANK_BADGE_DISCORD:
-                InbuiltOverlayManager discordOverlayManager = InbuiltOverlayManager.getInstance();
-                if (discordOverlayManager != null) discordOverlayManager.linkDiscordRank();
                 break;
             case CFG_CPS_SPLIT:
                 manager.setCpsSeparateSides(parseBoolean(value));

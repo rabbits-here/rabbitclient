@@ -43,7 +43,6 @@ public class InbuiltModManager {
     private static final String KEY_HOTBAR_ITEM_ICONS = "hotbar_item_icons";
     private static final String KEY_HOTBAR_ITEM_COUNTS = "hotbar_item_counts";
     private static final String KEY_HOTBAR_SLOT_ENABLED_PREFIX = "hotbar_slot_enabled_";
-    private static final String KEY_RANK_BADGE_RANK = "rank_badge_rank";
     private static final String KEY_CPS_SEPARATE_SIDES = "cps_separate_sides";
     private static final String KEY_FPS_GRAPH = "fps_graph";
     private static final String KEY_FPS_MINMAX = "fps_minmax";
@@ -59,9 +58,6 @@ public class InbuiltModManager {
     private static final String KEY_CROSSHAIR_THICKNESS = "crosshair_thickness";
     private static final String KEY_CROSSHAIR_OUTLINE = "crosshair_outline";
     private static final String KEY_PING_HOST = "ping_host";
-    public static final String RANK_BADGE_MEMBER = "member";
-    public static final String RANK_BADGE_BOOSTER = "booster";
-    public static final String RANK_BADGE_OWNER = "owner";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_OPACITY = 100;
     private static final int MIN_MOD_MENU_OPACITY = 70;
@@ -392,20 +388,6 @@ public class InbuiltModManager {
     public void setGyroDeadzone(int deadzone) {
         prefs.edit().putInt(KEY_GYRO_DEADZONE, Math.max(0, Math.min(100, deadzone))).apply();
     }
-    public String getRankBadgeRank() {
-        String value = prefs.getString(KEY_RANK_BADGE_RANK, RANK_BADGE_MEMBER);
-        if (RANK_BADGE_BOOSTER.equals(value) || RANK_BADGE_OWNER.equals(value)) return value;
-        return RANK_BADGE_MEMBER;
-    }
-
-    public void setRankBadgeRank(String rank) {
-        if (rank == null) return;
-        String normalized = rank.trim().toLowerCase(java.util.Locale.US);
-        if (!RANK_BADGE_MEMBER.equals(normalized) && !RANK_BADGE_BOOSTER.equals(normalized)
-                && !RANK_BADGE_OWNER.equals(normalized)) return;
-        prefs.edit().putString(KEY_RANK_BADGE_RANK, normalized).apply();
-    }
-
     public boolean isCpsSeparateSides() {
         return prefs.getBoolean(KEY_CPS_SEPARATE_SIDES, false);
     }

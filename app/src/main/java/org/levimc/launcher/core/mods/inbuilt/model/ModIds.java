@@ -10,7 +10,6 @@ public final class ModIds {
     public static final String FPS_DISPLAY = "fps_display";
     public static final String CPS_DISPLAY = "cps_display";
     public static final String SYSTEM_INFO = "system_info";
-    public static final String RANK_BADGE = "rank_badge";
     public static final String CUSTOM_CROSSHAIR = "custom_crosshair";
     public static final String PING_DISPLAY = "ping_display";
     public static final String SCREENSHOT = "screenshot";

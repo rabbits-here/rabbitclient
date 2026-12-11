@@ -696,8 +696,6 @@
     <string name="inbuilt_mod_fps_display_desc">Shows current frames per second</string>
     <string name="inbuilt_mod_cps_display">CPS Display</string>
     <string name="inbuilt_mod_cps_display_desc">Shows clicks per second</string>
-    <string name="inbuilt_mod_rank_badge">Rank Badge</string>
-    <string name="inbuilt_mod_rank_badge_desc">Shows your gamertag with the crowned bunny badge after it on screen: purple for Members, pink for Booster, crimson for Owner</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Hold to quickly look behind you (third person front)</string>
     <string name="inbuilt_mod_virtual_cursor">Virtual Cursor</string>
@@ -811,16 +809,6 @@
     <string name="mod_overlay_fps_unknown">FPS: --</string>
     <string name="mod_overlay_fps_value">FPS: %1$d</string>
     <string name="mod_overlay_cps_value">CPS: %1$d</string>
-    <string name="rank_badge_no_account">Rabbit Client</string>
-    <string name="mod_config_rank_badge">Badge Rank (fallback)</string>
-    <string name="mod_config_rank_badge_discord">Link Discord account</string>
-    <string name="rank_badge_discord_linked">Discord rank: %1$s</string>
-    <string name="rank_badge_discord_not_in_server">Your Discord account is not in the Rabbit Discord, so the manual Badge Rank is used.</string>
-    <string name="rank_badge_discord_not_configured">This build has no Discord application ID, so the badge keeps the manual Badge Rank.</string>
-    <string name="rank_badge_discord_failed">Discord sign-in failed, so the badge keeps the manual Badge Rank.</string>
-    <string name="mod_rank_member">Member</string>
-    <string name="mod_rank_booster">Booster</string>
-    <string name="mod_rank_owner">Owner</string>
     <string name="mod_config_overlay_button_size_dp">Overlay Button Size (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Overlay Opacity (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Show Everywhere</string>

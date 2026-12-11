@@ -6,7 +6,6 @@ import android.view.KeyEvent;
 import android.widget.Toast;
 
 import org.levimc.launcher.R;
-import org.levimc.launcher.core.discord.DiscordRankService;
 import org.levimc.launcher.core.mods.inbuilt.ExternalModBridge;
 import org.levimc.launcher.core.minecraft.MinecraftLauncher;
 import org.levimc.launcher.core.mods.inbuilt.manager.InbuiltModManager;
@@ -36,7 +35,7 @@ public class InbuiltOverlayManager {
     private static final String[] KEYBIND_MOD_IDS = {
             ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.SYSTEM_INFO, ModIds.RANK_BADGE, ModIds.CUSTOM_CROSSHAIR,
+            ModIds.SYSTEM_INFO, ModIds.CUSTOM_CROSSHAIR,
             ModIds.PING_DISPLAY, ModIds.SCREENSHOT, ModIds.STOPWATCH,
             ModIds.SNAPLOOK, ModIds.VIRTUAL_CURSOR, ModIds.GYRO,
             ModIds.POJAV_CONTROLS, ModIds.HOTBAR_SLOT
@@ -61,7 +60,6 @@ public class InbuiltOverlayManager {
     private FpsDisplayOverlay fpsDisplayOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
     private SystemInfoOverlay systemInfoOverlay;
-    private RankBadgeOverlay rankBadgeOverlay;
     private CrosshairOverlay crosshairOverlay;
     private PingDisplayOverlay pingDisplayOverlay;
     private ScreenshotOverlay screenshotOverlay;
@@ -136,35 +134,6 @@ public class InbuiltOverlayManager {
         PojavControls.launchEditor(activity);
     }
 
-    /** Links the Discord account so the rank badge follows the server roles. */
-    public void linkDiscordRank() {
-        if (disposed) return;
-        releaseKeybinds();
-        hideModMenu();
-        DiscordRankService.link(activity, (rank, error) -> {
-            if (activity.isFinishing() || activity.isDestroyed()) return;
-            if (error != null) {
-                Toast.makeText(activity, DiscordRankService.isConfigured()
-                        ? R.string.rank_badge_discord_failed
-                        : R.string.rank_badge_discord_not_configured, Toast.LENGTH_LONG).show();
-                return;
-            }
-            if (rank == null) {
-                Toast.makeText(activity, R.string.rank_badge_discord_not_in_server, Toast.LENGTH_LONG).show();
-                return;
-            }
-            Toast.makeText(activity, activity.getString(R.string.rank_badge_discord_linked,
-                    activity.getString(rankLabelRes(rank))), Toast.LENGTH_LONG).show();
-            if (rankBadgeOverlay != null) rankBadgeOverlay.applyConfigurationChanges();
-        });
-    }
-
-    private static int rankLabelRes(String rank) {
-        if (InbuiltModManager.RANK_BADGE_OWNER.equals(rank)) return R.string.mod_rank_owner;
-        if (InbuiltModManager.RANK_BADGE_BOOSTER.equals(rank)) return R.string.mod_rank_booster;
-        return R.string.mod_rank_member;
-    }
-
     public void hideModMenu() {
         activity.runOnUiThread(() -> {
             modMenuOpenedFromButton = false;
@@ -221,7 +190,6 @@ public class InbuiltOverlayManager {
         modActiveStates.put(ModIds.FPS_DISPLAY, false);
         modActiveStates.put(ModIds.CPS_DISPLAY, false);
         modActiveStates.put(ModIds.SYSTEM_INFO, false);
-        modActiveStates.put(ModIds.RANK_BADGE, false);
         modActiveStates.put(ModIds.CUSTOM_CROSSHAIR, false);
         modActiveStates.put(ModIds.PING_DISPLAY, false);
         modActiveStates.put(ModIds.SCREENSHOT, false);
@@ -265,7 +233,6 @@ public class InbuiltOverlayManager {
         restorePersistedInbuiltModState(manager, ModIds.FPS_DISPLAY);
         restorePersistedInbuiltModState(manager, ModIds.CPS_DISPLAY);
         restorePersistedInbuiltModState(manager, ModIds.SYSTEM_INFO);
-        restorePersistedInbuiltModState(manager, ModIds.RANK_BADGE);
         restorePersistedInbuiltModState(manager, ModIds.CUSTOM_CROSSHAIR);
         restorePersistedInbuiltModState(manager, ModIds.PING_DISPLAY);
         restorePersistedInbuiltModState(manager, ModIds.SCREENSHOT);
@@ -411,16 +378,6 @@ public class InbuiltOverlayManager {
                     systemInfoOverlay.show(savedX, savedY);
                 }
                 break;
-            case ModIds.RANK_BADGE:
-                if (rankBadgeOverlay == null) {
-                    int badgeDefaultX = metrics.widthPixels / 2;
-                    int badgeDefaultY = (int) (metrics.heightPixels * 0.12f);
-                    int badgeX = manager.getOverlayPositionX(ModIds.RANK_BADGE, badgeDefaultX);
-                    int badgeY = manager.getOverlayPositionY(ModIds.RANK_BADGE, badgeDefaultY);
-                    rankBadgeOverlay = new RankBadgeOverlay(activity);
-                    rankBadgeOverlay.show(badgeX, badgeY);
-                }
-                break;
             case ModIds.CUSTOM_CROSSHAIR:
                 if (crosshairOverlay == null) {
                     crosshairOverlay = new CrosshairOverlay(activity);
@@ -535,14 +492,6 @@ public class InbuiltOverlayManager {
             if (systemInfoOverlay != null) {
                 systemInfoOverlay.hide();
                 systemInfoOverlay = null;
-            }
-            return;
-        }
-
-        if (modId.equals(ModIds.RANK_BADGE)) {
-            if (rankBadgeOverlay != null) {
-                rankBadgeOverlay.hide();
-                rankBadgeOverlay = null;
             }
             return;
         }
@@ -907,10 +856,6 @@ public class InbuiltOverlayManager {
             stopwatchOverlay.hide();
             stopwatchOverlay = null;
         }
-        if (rankBadgeOverlay != null) {
-            rankBadgeOverlay.hide();
-            rankBadgeOverlay = null;
-        }
         if (crosshairOverlay != null) {
             crosshairOverlay.hide();
             crosshairOverlay = null;
@@ -1004,7 +949,7 @@ public class InbuiltOverlayManager {
 
     private void activateKeybindAction(String modId) {
         if (ModIds.FPS_DISPLAY.equals(modId) || ModIds.CPS_DISPLAY.equals(modId)
-                || ModIds.SYSTEM_INFO.equals(modId) || ModIds.RANK_BADGE.equals(modId)
+                || ModIds.SYSTEM_INFO.equals(modId)
                 || ModIds.CUSTOM_CROSSHAIR.equals(modId) || ModIds.PING_DISPLAY.equals(modId)
                 || ModIds.SCREENSHOT.equals(modId) || ModIds.STOPWATCH.equals(modId)
                 || ModIds.HOTBAR_SLOT.equals(modId) || ModIds.POJAV_CONTROLS.equals(modId)) {
@@ -1111,9 +1056,6 @@ public class InbuiltOverlayManager {
         if (modId.equals(ModIds.STOPWATCH) && stopwatchOverlay != null) {
             stopwatchOverlay.applyConfigurationChanges();
         }
-        if (modId.equals(ModIds.RANK_BADGE) && rankBadgeOverlay != null) {
-            rankBadgeOverlay.applyConfigurationChanges();
-        }
         if (modId.equals(ModIds.CUSTOM_CROSSHAIR) && crosshairOverlay != null) {
             crosshairOverlay.applyConfigurationChanges();
         }
@@ -1145,9 +1087,6 @@ public class InbuiltOverlayManager {
         }
         if (stopwatchOverlay != null) {
             stopwatchOverlay.setHudEditorMode(active);
-        }
-        if (rankBadgeOverlay != null) {
-            rankBadgeOverlay.setHudEditorMode(active);
         }
         if (pingDisplayOverlay != null) {
             pingDisplayOverlay.setHudEditorMode(active);
@@ -1242,8 +1181,6 @@ public class InbuiltOverlayManager {
                 systemInfoOverlay.applyConfigurationChanges();
             } else if (selectedDisplayModId.equals(ModIds.STOPWATCH) && stopwatchOverlay != null) {
                 stopwatchOverlay.applyConfigurationChanges();
-            } else if (selectedDisplayModId.equals(ModIds.RANK_BADGE) && rankBadgeOverlay != null) {
-                rankBadgeOverlay.applyConfigurationChanges();
             } else if (selectedDisplayModId.equals(ModIds.PING_DISPLAY) && pingDisplayOverlay != null) {
                 pingDisplayOverlay.applyConfigurationChanges();
             }
@@ -1319,10 +1256,6 @@ public class InbuiltOverlayManager {
             manager.setOverlayPosition(ModIds.STOPWATCH, centerX, centerY);
             stopwatchOverlay.updatePosition(centerX, centerY);
         }
-        if (rankBadgeOverlay != null) {
-            manager.setOverlayPosition(ModIds.RANK_BADGE, centerX, centerY);
-            rankBadgeOverlay.updatePosition(centerX, centerY);
-        }
         
         java.util.Set<String> explicitHudModules = new java.util.HashSet<>();
         ExternalModBridge.HudEditorElement[] hudElements = ExternalModBridge.getHudEditorElements();
@@ -1376,7 +1309,6 @@ public class InbuiltOverlayManager {
         if (cpsDisplayOverlay != null) cpsDisplayOverlay.setRuntimeActive(active);
         if (systemInfoOverlay != null) systemInfoOverlay.setRuntimeActive(active);
         if (stopwatchOverlay != null) stopwatchOverlay.setRuntimeActive(active);
-        if (rankBadgeOverlay != null) rankBadgeOverlay.setRuntimeActive(active);
         if (pingDisplayOverlay != null) pingDisplayOverlay.setRuntimeActive(active);
         if (chickPetOverlay != null) chickPetOverlay.setRuntimeActive(active);
         if (gyroOverlay != null) gyroOverlay.setRuntimeActive(active);
@@ -1436,7 +1368,6 @@ public class InbuiltOverlayManager {
         stateHash = 31L * stateHash + (cpsDisplayOverlay == null ? 0L : System.identityHashCode(cpsDisplayOverlay));
         stateHash = 31L * stateHash + (systemInfoOverlay == null ? 0L : System.identityHashCode(systemInfoOverlay));
         stateHash = 31L * stateHash + (stopwatchOverlay == null ? 0L : System.identityHashCode(stopwatchOverlay));
-        stateHash = 31L * stateHash + (rankBadgeOverlay == null ? 0L : System.identityHashCode(rankBadgeOverlay));
         stateHash = 31L * stateHash + (crosshairOverlay == null ? 0L : System.identityHashCode(crosshairOverlay));
         stateHash = 31L * stateHash + (pingDisplayOverlay == null ? 0L : System.identityHashCode(pingDisplayOverlay));
         stateHash = 31L * stateHash + (screenshotOverlay == null ? 0L : System.identityHashCode(screenshotOverlay));
@@ -1519,13 +1450,6 @@ public class InbuiltOverlayManager {
                         ? android.view.View.VISIBLE
                         : android.view.View.GONE;
                 stopwatchOverlay.setVisibility(visibility);
-            }
-
-            if (rankBadgeOverlay != null) {
-                int visibility = !hideLauncherOverlays && (inbuiltVisible || manager.isOverlayShowEverywhere(ModIds.RANK_BADGE))
-                        ? android.view.View.VISIBLE
-                        : android.view.View.GONE;
-                rankBadgeOverlay.setVisibility(visibility);
             }
 
             if (pingDisplayOverlay != null) {

@@ -14,7 +14,6 @@ public class ModIconHelper {
             case ModIds.ZOOM -> R.drawable.ic_zoom_normal;
             case ModIds.FPS_DISPLAY -> R.drawable.ic_fps;
             case ModIds.CPS_DISPLAY -> R.drawable.ic_cps;
-            case ModIds.RANK_BADGE -> R.drawable.rank_badge_member;
             case ModIds.CUSTOM_CROSSHAIR -> R.drawable.ic_crosshair;
             case ModIds.PING_DISPLAY -> R.drawable.ic_ping;
             case ModIds.SCREENSHOT -> R.drawable.ic_screenshot_white;
