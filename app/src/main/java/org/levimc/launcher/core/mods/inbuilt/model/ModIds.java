@@ -24,6 +24,12 @@ public final class ModIds {
     public static final String MORE_BUTTONS = "more_buttons";
     public static final String HOTBAR_SLOT = "hotbar_slot";
     public static final String MOD_MENU = "mod_menu";
+    public static final String DIRECTION_HUD = "direction_hud";
+    public static final String NOTIFICATION_MANAGER = "notification_manager";
+    public static final String SCREENSHOT_MANAGER = "screenshot_manager";
+    public static final String RABBIT_THEMES = "rabbit_themes";
+    public static final String RABBIT_PRESETS = "rabbit_presets";
+    public static final String RABBIT_DIAGNOSTICS = "rabbit_diagnostics";
 
     private ModIds() {}
 }

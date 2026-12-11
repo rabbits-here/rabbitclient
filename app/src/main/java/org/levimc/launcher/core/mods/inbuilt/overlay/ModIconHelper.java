@@ -27,6 +27,12 @@ public class ModIconHelper {
             case ModIds.POJAV_CONTROLS -> R.drawable.ic_pojav_controls;
             case ModIds.MORE_BUTTONS -> R.drawable.ic_more_buttons_normal;
             case ModIds.HOTBAR_SLOT -> R.drawable.ic_hotbar_slot;
+            case ModIds.DIRECTION_HUD -> R.drawable.ic_coordinates;
+            case ModIds.NOTIFICATION_MANAGER -> R.drawable.ic_modmenu_bell;
+            case ModIds.SCREENSHOT_MANAGER -> R.drawable.ic_ui_image;
+            case ModIds.RABBIT_THEMES -> R.drawable.ic_modmenu_palette;
+            case ModIds.RABBIT_PRESETS -> R.drawable.ic_modmenu_layers;
+            case ModIds.RABBIT_DIAGNOSTICS -> R.drawable.ic_fps;
             default -> R.drawable.ic_settings;
         };
     }

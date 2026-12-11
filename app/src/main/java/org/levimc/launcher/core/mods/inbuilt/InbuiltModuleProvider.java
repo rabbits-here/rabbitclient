@@ -11,6 +11,7 @@ import org.levimc.launcher.R;
 import org.levimc.launcher.core.mods.inbuilt.manager.InbuiltModManager;
 import org.levimc.launcher.core.mods.inbuilt.model.ModIds;
 import org.levimc.launcher.core.mods.inbuilt.overlay.InbuiltOverlayManager;
+import org.levimc.launcher.core.mods.inbuilt.overlay.LauncherTools;
 import org.levimc.launcher.core.mods.inbuilt.overlay.MoreButtonsEditor;
 
 import java.util.ArrayList;
@@ -59,6 +60,9 @@ public final class InbuiltModuleProvider {
     private static final String CFG_CROSSHAIR_OUTLINE = "crosshair_outline";
     private static final String CFG_PING_HOST = "ping_host";
     private static final String CFG_FOV_VALUE = "fov_value";
+    private static final String CFG_SHOW_NOTIFICATIONS = "show_notifications";
+    private static final String CFG_PREVIEW_NOTIFICATION = "preview_notification";
+    private static final String TOOLS_GROUP_ID = "launcher_tools";
 
     private InbuiltModuleProvider() {
     }
@@ -136,12 +140,38 @@ public final class InbuiltModuleProvider {
                 R.string.inbuilt_mod_hotbar_slot, R.string.inbuilt_mod_hotbar_slot_desc,
                 groupName));
 
+        String toolsGroup = activity.getString(R.string.mod_menu_group_additional);
+        mods.add(create(activity, manager, overlayManager, ModIds.DIRECTION_HUD,
+                R.string.inbuilt_mod_direction_hud, R.string.inbuilt_mod_direction_hud_desc,
+                TOOLS_GROUP_ID, toolsGroup));
+        mods.add(create(activity, manager, overlayManager, ModIds.NOTIFICATION_MANAGER,
+                R.string.inbuilt_mod_notification_manager, R.string.inbuilt_mod_notification_manager_desc,
+                TOOLS_GROUP_ID, toolsGroup));
+        mods.add(create(activity, manager, overlayManager, ModIds.SCREENSHOT_MANAGER,
+                R.string.inbuilt_mod_screenshot_manager, R.string.inbuilt_mod_screenshot_manager_desc,
+                TOOLS_GROUP_ID, toolsGroup));
+        mods.add(create(activity, manager, overlayManager, ModIds.RABBIT_THEMES,
+                R.string.inbuilt_mod_rabbit_themes, R.string.inbuilt_mod_rabbit_themes_desc,
+                TOOLS_GROUP_ID, toolsGroup));
+        mods.add(create(activity, manager, overlayManager, ModIds.RABBIT_PRESETS,
+                R.string.inbuilt_mod_rabbit_presets, R.string.inbuilt_mod_rabbit_presets_desc,
+                TOOLS_GROUP_ID, toolsGroup));
+        mods.add(create(activity, manager, overlayManager, ModIds.RABBIT_DIAGNOSTICS,
+                R.string.inbuilt_mod_rabbit_diagnostics, R.string.inbuilt_mod_rabbit_diagnostics_desc,
+                TOOLS_GROUP_ID, toolsGroup));
+
         return mods;
     }
 
     private static UnifiedMod create(Activity activity, InbuiltModManager manager,
                                      InbuiltOverlayManager overlayManager, String id,
                                      int nameRes, int descRes, String groupName) {
+        return create(activity, manager, overlayManager, id, nameRes, descRes, GROUP_ID, groupName);
+    }
+
+    private static UnifiedMod create(Activity activity, InbuiltModManager manager,
+                                     InbuiltOverlayManager overlayManager, String id,
+                                     int nameRes, int descRes, String groupId, String groupName) {
         // These two modules are applied to Minecraft's own settings before a launch instead of
         // drawing an overlay, so their toggle state comes straight from the saved preference.
         boolean launchApplied = ModIds.SHOW_COORDINATES.equals(id) || ModIds.FULLBRIGHT.equals(id)
@@ -161,10 +191,10 @@ public final class InbuiltModuleProvider {
                 active,
                 createConfigs(activity, manager, id),
                 customConfig,
-                GROUP_ID,
+                groupId,
                 groupName,
                 (mod, enabled) -> setEnabled(manager, mod, enabled),
-                (mod, config, value) -> setConfig(manager, mod, config, value),
+                (mod, config, value) -> setConfig(activity, manager, mod, config, value),
                 ModIds.MORE_BUTTONS.equals(id) ? mod -> MoreButtonsEditor.show(activity) : null
         );
         result.setLocalConfigSchema(createLocalConfigSchema(activity, result));
@@ -306,6 +336,17 @@ public final class InbuiltModuleProvider {
                                                               String modId) {
         List<UnifiedMod.ConfigEntry> configs = new ArrayList<>();
         if (ModIds.MORE_BUTTONS.equals(modId)) return configs;
+        if (ModIds.NOTIFICATION_MANAGER.equals(modId)) {
+            configs.add(config(CFG_SHOW_NOTIFICATIONS,
+                    context.getString(R.string.launcher_tools_notifications),
+                    UnifiedMod.ConfigType.TOGGLE,
+                    "true", "", "",
+                    String.valueOf(manager.isNotificationsEnabled())));
+            configs.add(config(CFG_PREVIEW_NOTIFICATION,
+                    context.getString(R.string.launcher_tools_notifications_preview),
+                    UnifiedMod.ConfigType.BUTTON, "", "", "", ""));
+            return configs;
+        }
         if (ModIds.SHOW_COORDINATES.equals(modId) || ModIds.FULLBRIGHT.equals(modId)) return configs;
         if (ModIds.FOV_CHANGER.equals(modId)) {
             configs.add(config(CFG_FOV_VALUE,
@@ -572,16 +613,25 @@ public final class InbuiltModuleProvider {
 
     private static void setEnabled(InbuiltModManager manager, UnifiedMod mod, boolean enabled) {
         manager.setInbuiltModEnabled(mod.getId(), enabled);
+        if (ModIds.NOTIFICATION_MANAGER.equals(mod.getId())) {
+            manager.setNotificationsEnabled(enabled);
+        }
         InbuiltOverlayManager overlayManager = InbuiltOverlayManager.getInstance();
         if (overlayManager != null) {
             overlayManager.handleModToggle(mod.getId(), enabled);
         }
     }
 
-    private static void setConfig(InbuiltModManager manager, UnifiedMod mod, UnifiedMod.ConfigEntry config,
-                                  String value) {
+    private static void setConfig(Activity activity, InbuiltModManager manager, UnifiedMod mod,
+                                  UnifiedMod.ConfigEntry config, String value) {
         if (ModIds.HOTBAR_SLOT.equals(mod.getId()) && setHotbarSlotConfig(manager, config.key, value)) return;
         switch (config.key) {
+            case CFG_SHOW_NOTIFICATIONS:
+                manager.setNotificationsEnabled(parseBoolean(value));
+                break;
+            case CFG_PREVIEW_NOTIFICATION:
+                LauncherTools.previewNotification(activity);
+                break;
             case CFG_ACTIVATION_KEYBIND:
                 manager.setInbuiltModKeybind(mod.getId(), parseInt(value, manager.getInbuiltModKeybind(mod.getId())));
                 break;

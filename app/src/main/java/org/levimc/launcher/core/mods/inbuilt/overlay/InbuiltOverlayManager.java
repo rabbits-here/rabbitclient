@@ -38,7 +38,9 @@ public class InbuiltOverlayManager {
             ModIds.SYSTEM_INFO, ModIds.CUSTOM_CROSSHAIR,
             ModIds.PING_DISPLAY, ModIds.SCREENSHOT, ModIds.STOPWATCH,
             ModIds.SNAPLOOK, ModIds.VIRTUAL_CURSOR, ModIds.GYRO,
-            ModIds.POJAV_CONTROLS, ModIds.HOTBAR_SLOT
+            ModIds.POJAV_CONTROLS, ModIds.HOTBAR_SLOT,
+            ModIds.DIRECTION_HUD, ModIds.SCREENSHOT_MANAGER, ModIds.RABBIT_THEMES,
+            ModIds.RABBIT_PRESETS, ModIds.RABBIT_DIAGNOSTICS
     };
     private final Map<String, Boolean> modActiveStates = new HashMap<>();
     private final Map<String, BaseOverlayButton> keybindControllers = new HashMap<>();
@@ -60,6 +62,7 @@ public class InbuiltOverlayManager {
     private FpsDisplayOverlay fpsDisplayOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
     private SystemInfoOverlay systemInfoOverlay;
+    private CompassOverlay compassOverlay;
     private CrosshairOverlay crosshairOverlay;
     private PingDisplayOverlay pingDisplayOverlay;
     private ScreenshotOverlay screenshotOverlay;
@@ -200,6 +203,12 @@ public class InbuiltOverlayManager {
         modActiveStates.put(ModIds.POJAV_CONTROLS, false);
         modActiveStates.put(ModIds.MORE_BUTTONS, false);
         modActiveStates.put(ModIds.HOTBAR_SLOT, false);
+        modActiveStates.put(ModIds.DIRECTION_HUD, false);
+        modActiveStates.put(ModIds.NOTIFICATION_MANAGER, false);
+        modActiveStates.put(ModIds.SCREENSHOT_MANAGER, false);
+        modActiveStates.put(ModIds.RABBIT_THEMES, false);
+        modActiveStates.put(ModIds.RABBIT_PRESETS, false);
+        modActiveStates.put(ModIds.RABBIT_DIAGNOSTICS, false);
 
         modPositionMap.put(ModIds.QUICK_DROP, nextY + SPACING);
         modPositionMap.put(ModIds.CAMERA_PERSPECTIVE, nextY + SPACING * 2);
@@ -209,6 +218,7 @@ public class InbuiltOverlayManager {
         modPositionMap.put(ModIds.FPS_DISPLAY, nextY + SPACING * 6);
         modPositionMap.put(ModIds.CPS_DISPLAY, nextY + SPACING * 7);
         modPositionMap.put(ModIds.SYSTEM_INFO, nextY + SPACING * 11);
+        modPositionMap.put(ModIds.DIRECTION_HUD, nextY + SPACING * 13);
         modPositionMap.put(ModIds.PING_DISPLAY, nextY + SPACING * 12);
         modPositionMap.put(ModIds.SNAPLOOK, nextY + SPACING * 8);
         modPositionMap.put(ModIds.VIRTUAL_CURSOR, nextY + SPACING * 9);
@@ -243,6 +253,12 @@ public class InbuiltOverlayManager {
         restorePersistedInbuiltModState(manager, ModIds.POJAV_CONTROLS);
         restorePersistedInbuiltModState(manager, ModIds.MORE_BUTTONS);
         restorePersistedInbuiltModState(manager, ModIds.HOTBAR_SLOT);
+        restorePersistedInbuiltModState(manager, ModIds.DIRECTION_HUD);
+        restorePersistedInbuiltModState(manager, ModIds.NOTIFICATION_MANAGER);
+        restorePersistedInbuiltModState(manager, ModIds.SCREENSHOT_MANAGER);
+        restorePersistedInbuiltModState(manager, ModIds.RABBIT_THEMES);
+        restorePersistedInbuiltModState(manager, ModIds.RABBIT_PRESETS);
+        restorePersistedInbuiltModState(manager, ModIds.RABBIT_DIAGNOSTICS);
 
         modMenuButton = new ModMenuButton(activity);
         modMenuButton.show(START_X, nextY);
@@ -302,6 +318,12 @@ public class InbuiltOverlayManager {
             case ModIds.GYRO:
                 if (gyroOverlay == null) gyroOverlay = new GyroOverlay(activity);
                 controller = gyroOverlay;
+                break;
+            case ModIds.SCREENSHOT_MANAGER:
+            case ModIds.RABBIT_THEMES:
+            case ModIds.RABBIT_PRESETS:
+            case ModIds.RABBIT_DIAGNOSTICS:
+                controller = new ToolButtonOverlay(activity, modId);
                 break;
             default: return null;
         }
@@ -404,6 +426,23 @@ public class InbuiltOverlayManager {
                     stopwatchOverlay.show(savedX, savedY);
                 }
                 break;
+            case ModIds.DIRECTION_HUD:
+                if (compassOverlay == null) {
+                    compassOverlay = new CompassOverlay(activity);
+                    compassOverlay.show(savedX, savedY);
+                }
+                break;
+            case ModIds.SCREENSHOT_MANAGER:
+            case ModIds.RABBIT_THEMES:
+            case ModIds.RABBIT_PRESETS:
+            case ModIds.RABBIT_DIAGNOSTICS:
+                BaseOverlayButton tool = getKeybindController(modId);
+                if (tool != null) {
+                    tool.show(savedX, savedY);
+                    overlays.add(tool);
+                    modOverlayMap.put(modId, tool);
+                }
+                break;
             case ModIds.SNAPLOOK:
                 snaplookOverlay = (SnaplookOverlay) getKeybindController(ModIds.SNAPLOOK);
                 snaplookOverlay.show(savedX, savedY);
@@ -492,6 +531,14 @@ public class InbuiltOverlayManager {
             if (systemInfoOverlay != null) {
                 systemInfoOverlay.hide();
                 systemInfoOverlay = null;
+            }
+            return;
+        }
+
+        if (modId.equals(ModIds.DIRECTION_HUD)) {
+            if (compassOverlay != null) {
+                compassOverlay.hide();
+                compassOverlay = null;
             }
             return;
         }
@@ -799,6 +846,18 @@ public class InbuiltOverlayManager {
         return modActiveStates.getOrDefault(modId, false);
     }
 
+    public int getActiveModCount() {
+        int count = 0;
+        for (Boolean active : modActiveStates.values()) {
+            if (Boolean.TRUE.equals(active)) count++;
+        }
+        return count;
+    }
+
+    public boolean showNotificationPreview() {
+        return modMenuOverlay != null && modMenuOverlay.previewNotification();
+    }
+
 
     public void hideAllOverlays() {
         disposed = true;
@@ -851,6 +910,10 @@ public class InbuiltOverlayManager {
         if (systemInfoOverlay != null) {
             systemInfoOverlay.hide();
             systemInfoOverlay = null;
+        }
+        if (compassOverlay != null) {
+            compassOverlay.hide();
+            compassOverlay = null;
         }
         if (stopwatchOverlay != null) {
             stopwatchOverlay.hide();
@@ -952,7 +1015,10 @@ public class InbuiltOverlayManager {
                 || ModIds.SYSTEM_INFO.equals(modId)
                 || ModIds.CUSTOM_CROSSHAIR.equals(modId) || ModIds.PING_DISPLAY.equals(modId)
                 || ModIds.SCREENSHOT.equals(modId) || ModIds.STOPWATCH.equals(modId)
-                || ModIds.HOTBAR_SLOT.equals(modId) || ModIds.POJAV_CONTROLS.equals(modId)) {
+                || ModIds.HOTBAR_SLOT.equals(modId) || ModIds.POJAV_CONTROLS.equals(modId)
+                || ModIds.DIRECTION_HUD.equals(modId) || ModIds.SCREENSHOT_MANAGER.equals(modId)
+                || ModIds.RABBIT_THEMES.equals(modId) || ModIds.RABBIT_PRESETS.equals(modId)
+                || ModIds.RABBIT_DIAGNOSTICS.equals(modId)) {
             boolean enabled = !isModActive(modId);
             InbuiltModManager.getInstance(activity).setInbuiltModEnabled(modId, enabled);
             handleModToggle(modId, enabled);
@@ -1053,6 +1119,9 @@ public class InbuiltOverlayManager {
         if (modId.equals(ModIds.SYSTEM_INFO) && systemInfoOverlay != null) {
             systemInfoOverlay.applyConfigurationChanges();
         }
+        if (modId.equals(ModIds.DIRECTION_HUD) && compassOverlay != null) {
+            compassOverlay.applyConfigurationChanges();
+        }
         if (modId.equals(ModIds.STOPWATCH) && stopwatchOverlay != null) {
             stopwatchOverlay.applyConfigurationChanges();
         }
@@ -1084,6 +1153,9 @@ public class InbuiltOverlayManager {
         }
         if (systemInfoOverlay != null) {
             systemInfoOverlay.setHudEditorMode(active);
+        }
+        if (compassOverlay != null) {
+            compassOverlay.setHudEditorMode(active);
         }
         if (stopwatchOverlay != null) {
             stopwatchOverlay.setHudEditorMode(active);
@@ -1179,6 +1251,8 @@ public class InbuiltOverlayManager {
                 cpsDisplayOverlay.applyConfigurationChanges();
             } else if (selectedDisplayModId.equals(ModIds.SYSTEM_INFO) && systemInfoOverlay != null) {
                 systemInfoOverlay.applyConfigurationChanges();
+            } else if (selectedDisplayModId.equals(ModIds.DIRECTION_HUD) && compassOverlay != null) {
+                compassOverlay.applyConfigurationChanges();
             } else if (selectedDisplayModId.equals(ModIds.STOPWATCH) && stopwatchOverlay != null) {
                 stopwatchOverlay.applyConfigurationChanges();
             } else if (selectedDisplayModId.equals(ModIds.PING_DISPLAY) && pingDisplayOverlay != null) {
@@ -1256,6 +1330,10 @@ public class InbuiltOverlayManager {
             manager.setOverlayPosition(ModIds.STOPWATCH, centerX, centerY);
             stopwatchOverlay.updatePosition(centerX, centerY);
         }
+        if (compassOverlay != null) {
+            manager.setOverlayPosition(ModIds.DIRECTION_HUD, centerX, centerY);
+            compassOverlay.updatePosition(centerX, centerY);
+        }
         
         java.util.Set<String> explicitHudModules = new java.util.HashSet<>();
         ExternalModBridge.HudEditorElement[] hudElements = ExternalModBridge.getHudEditorElements();
@@ -1308,6 +1386,7 @@ public class InbuiltOverlayManager {
         if (fpsDisplayOverlay != null) fpsDisplayOverlay.setRuntimeActive(active);
         if (cpsDisplayOverlay != null) cpsDisplayOverlay.setRuntimeActive(active);
         if (systemInfoOverlay != null) systemInfoOverlay.setRuntimeActive(active);
+        if (compassOverlay != null) compassOverlay.setRuntimeActive(active);
         if (stopwatchOverlay != null) stopwatchOverlay.setRuntimeActive(active);
         if (pingDisplayOverlay != null) pingDisplayOverlay.setRuntimeActive(active);
         if (chickPetOverlay != null) chickPetOverlay.setRuntimeActive(active);
@@ -1367,6 +1446,7 @@ public class InbuiltOverlayManager {
         stateHash = 31L * stateHash + (fpsDisplayOverlay == null ? 0L : System.identityHashCode(fpsDisplayOverlay));
         stateHash = 31L * stateHash + (cpsDisplayOverlay == null ? 0L : System.identityHashCode(cpsDisplayOverlay));
         stateHash = 31L * stateHash + (systemInfoOverlay == null ? 0L : System.identityHashCode(systemInfoOverlay));
+        stateHash = 31L * stateHash + (compassOverlay == null ? 0L : System.identityHashCode(compassOverlay));
         stateHash = 31L * stateHash + (stopwatchOverlay == null ? 0L : System.identityHashCode(stopwatchOverlay));
         stateHash = 31L * stateHash + (crosshairOverlay == null ? 0L : System.identityHashCode(crosshairOverlay));
         stateHash = 31L * stateHash + (pingDisplayOverlay == null ? 0L : System.identityHashCode(pingDisplayOverlay));
@@ -1443,6 +1523,13 @@ public class InbuiltOverlayManager {
                         ? android.view.View.VISIBLE
                         : android.view.View.GONE;
                 systemInfoOverlay.setVisibility(visibility);
+            }
+
+            if (compassOverlay != null) {
+                int visibility = !hideLauncherOverlays && (inbuiltVisible || manager.isOverlayShowEverywhere(ModIds.DIRECTION_HUD))
+                        ? android.view.View.VISIBLE
+                        : android.view.View.GONE;
+                compassOverlay.setVisibility(visibility);
             }
 
             if (stopwatchOverlay != null) {
