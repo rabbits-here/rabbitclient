@@ -522,6 +522,23 @@
 
     <!-- Splash -->
     <string name="splash_logo_desc">Rabbit Client bunny mark</string>
+    <string name="splash_hero_desc">Minecraft valley at sunset</string>
+    <string name="splash_brand_name">RABBIT CLIENT</string>
+    <string name="splash_version_chip">v%1$s</string>
+    <string name="splash_tagline">Launcher v%1$s</string>
+    <string name="splash_preparing_game">Preparing game</string>
+    <string name="splash_meta_left">Reading launcher data</string>
+    <string name="splash_meta_working">Working\u2026</string>
+    <string name="splash_meta_ready">Ready</string>
+    <string name="splash_tip_eyebrow">DID YOU KNOW</string>
+    <string name="splash_tip_counter">%1$d / %2$d</string>
+    <string name="splash_tip_1">The overlay button opens the mod menu. Tap a module there to change its settings.</string>
+    <string name="splash_tip_2">The HUD editor lets you drag every overlay. Use the lock to keep one in place.</string>
+    <string name="splash_tip_3">You can change the mod menu colours in its settings. Blueberry is the default look.</string>
+    <string name="splash_tip_4">Your worlds, settings and sign-ins stay on this device in launcher storage.</string>
+    <string name="splash_tip_footer">Sprint and the HUD editor are one tap away.</string>
+    <string name="splash_footer">Not affiliated with Mojang or Microsoft. Rabbit Client is an independent launcher for Bedrock.</string>
+    <string name="splash_build">BUILD %1$s \u00b7 ANDROID</string>
     <string name="minecraft_loading_title">Starting Minecraft</string>
     <string name="minecraft_loading_subtitle">Preparing game files and enabled mods</string>
     <string name="minecraft_loading_status_preparing">Preparing game</string>
@@ -680,7 +697,7 @@
     <string name="inbuilt_mod_cps_display">CPS Display</string>
     <string name="inbuilt_mod_cps_display_desc">Shows clicks per second</string>
     <string name="inbuilt_mod_rank_badge">Rank Badge</string>
-    <string name="inbuilt_mod_rank_badge_desc">Shows your gamertag with the crowned bunny badge after it: purple for Members, pink for Booster, crimson for Owner</string>
+    <string name="inbuilt_mod_rank_badge_desc">Shows your gamertag with the crowned bunny badge after it on screen: purple for Members, pink for Booster, crimson for Owner</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Hold to quickly look behind you (third person front)</string>
     <string name="inbuilt_mod_virtual_cursor">Virtual Cursor</string>

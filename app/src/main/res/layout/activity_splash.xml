@@ -1,96 +1,416 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
+    android:background="#0B0B12"
     tools:context=".ui.activities.SplashActivity">
 
-    <View
-        android:id="@+id/logoGlow"
-        android:layout_width="180dp"
-        android:layout_height="180dp"
-        android:background="@drawable/bg_logo_glow"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.28" />
-
-    <View
-        android:id="@+id/orbitRing"
-        android:layout_width="160dp"
-        android:layout_height="160dp"
-        android:background="@drawable/bg_orbit_ring"
-        app:layout_constraintBottom_toBottomOf="@id/logoGlow"
-        app:layout_constraintEnd_toEndOf="@id/logoGlow"
-        app:layout_constraintStart_toStartOf="@id/logoGlow"
-        app:layout_constraintTop_toTopOf="@id/logoGlow" />
-
-    <View
-        android:id="@+id/orbitDot"
-        android:layout_width="10dp"
-        android:layout_height="10dp"
-        android:background="@drawable/bg_orbit_dot"
-        app:layout_constraintBottom_toBottomOf="@id/orbitRing"
-        app:layout_constraintEnd_toEndOf="@id/orbitRing"
-        app:layout_constraintStart_toStartOf="@id/orbitRing"
-        app:layout_constraintTop_toTopOf="@id/orbitRing" />
-
     <ImageView
-        android:id="@+id/imgLeaf"
-        android:layout_width="120dp"
-        android:layout_height="120dp"
-        android:contentDescription="@string/splash_logo_desc"
-        android:src="@drawable/ic_rabbit_logo"
-        app:layout_constraintBottom_toBottomOf="@id/logoGlow"
-        app:layout_constraintEnd_toEndOf="@id/logoGlow"
-        app:layout_constraintStart_toStartOf="@id/logoGlow"
-        app:layout_constraintTop_toTopOf="@id/logoGlow" />
+        android:id="@+id/imgHero"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/splash_hero_desc"
+        android:scaleType="centerCrop"
+        android:src="@drawable/rabbit_hero_art" />
 
-    <TextView
-        android:id="@+id/tvAppName"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:includeFontPadding="false"
-        android:letterSpacing="0.05"
-        android:text="@string/app_name"
-        android:textColor="@color/on_background"
-        android:textSize="34sp"
-        android:textStyle="bold"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/logoGlow" />
+    <View
+        android:id="@+id/scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_splash_scrim" />
 
-    <ProgressBar
-        android:id="@+id/loadingBar"
-        style="@android:style/Widget.ProgressBar.Horizontal"
-        android:layout_width="160dp"
-        android:layout_height="3dp"
-        android:layout_marginTop="28dp"
-        android:indeterminate="false"
-        android:max="100"
-        android:progress="0"
-        android:progressDrawable="@drawable/bg_loading_progress"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvAppName" />
+    <View
+        android:id="@+id/topScrim"
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:background="@drawable/bg_splash_top_scrim" />
 
-    <TextView
-        android:id="@+id/tvPreparing"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:alpha="0.6"
-        android:text="@string/preparing_to_launch"
-        android:textColor="@color/on_background"
-        android:textSize="12sp"
-        android:letterSpacing="0.08"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/loadingBar" />
+    <LinearLayout
+        android:id="@+id/splashContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="26dp"
+        android:paddingEnd="26dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="14dp">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <FrameLayout
+            android:id="@+id/brandRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:background="@drawable/bg_splash_brand_mark">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/splash_logo_desc"
+                        android:src="@drawable/ic_rabbit_logo"
+                        android:tint="#FFFFFF" />
+                </FrameLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:letterSpacing="0.12"
+                    android:text="@string/splash_brand_name"
+                    android:textColor="#F4F4F7"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:background="@drawable/bg_splash_chip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="4dp">
+
+                <View
+                    android:layout_width="5dp"
+                    android:layout_height="5dp"
+                    android:background="@drawable/bg_splash_dot_green" />
+
+                <TextView
+                    android:id="@+id/tvVersion"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textColor="#A1A1B2"
+                    android:textSize="10sp"
+                    tools:text="v2.4.1" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/avatarStack"
+                    android:layout_width="168dp"
+                    android:layout_height="168dp">
+
+                    <View
+                        android:id="@+id/orbitRing"
+                        android:layout_width="164dp"
+                        android:layout_height="164dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_splash_ring_outer" />
+
+                    <View
+                        android:layout_width="124dp"
+                        android:layout_height="124dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_splash_ring_mid" />
+
+                    <View
+                        android:layout_width="98dp"
+                        android:layout_height="98dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_splash_ring_inner" />
+
+                    <ImageView
+                        android:id="@+id/imgAvatar"
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_splash_avatar_ring"
+                        android:contentDescription="@string/splash_logo_desc"
+                        android:padding="4dp"
+                        android:src="@drawable/rabbit_avatar" />
+
+                    <View
+                        android:id="@+id/orbitDot"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:background="@drawable/bg_splash_dot_lilac" />
+
+                    <View
+                        android:layout_width="4dp"
+                        android:layout_height="4dp"
+                        android:layout_gravity="end|bottom"
+                        android:layout_marginEnd="22dp"
+                        android:layout_marginBottom="28dp"
+                        android:background="@drawable/bg_splash_dot_dim" />
+
+                    <View
+                        android:layout_width="4dp"
+                        android:layout_height="4dp"
+                        android:layout_gravity="start|top"
+                        android:layout_marginStart="20dp"
+                        android:layout_marginTop="36dp"
+                        android:background="@drawable/bg_splash_dot_dim" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvAppName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="sans-serif-black"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.02"
+                    android:text="@string/app_name"
+                    android:textColor="#F4F4F7"
+                    android:textSize="26sp" />
+
+                <TextView
+                    android:id="@+id/tvTagline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:textColor="#A1A1B2"
+                    android:textSize="11sp"
+                    tools:text="Launcher v2.4.1" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1.05"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/loadingBlock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="7dp"
+                            android:layout_height="7dp"
+                            android:background="@drawable/bg_splash_dot_lilac" />
+
+                        <TextView
+                            android:id="@+id/tvLoadLabel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/splash_preparing_game"
+                            android:textColor="#F4F4F7"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvLoadPercent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:textColor="#A78BFA"
+                            android:textSize="12sp"
+                            tools:text="34%" />
+                    </LinearLayout>
+
+                    <FrameLayout
+                        android:id="@+id/barTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="12dp"
+                        android:layout_marginTop="9dp">
+
+                        <View
+                            android:id="@+id/barFill"
+                            android:layout_width="0dp"
+                            android:layout_height="6dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:background="@drawable/bg_splash_bar_fill" />
+
+                        <View
+                            android:id="@+id/barKnob"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:background="@drawable/bg_splash_knob" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/splash_meta_left"
+                            android:textColor="#A1A1B2"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:id="@+id/tvLoadMeta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/splash_meta_working"
+                            android:textColor="#A1A1B2"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/tipCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_splash_tip_card"
+                    android:orientation="vertical"
+                    android:padding="13dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <FrameLayout
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_splash_tip_icon">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:text="&#10022;"
+                                android:textColor="#FBBF24"
+                                android:textSize="13sp" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="9dp"
+                            android:letterSpacing="0.1"
+                            android:text="@string/splash_tip_eyebrow"
+                            android:textColor="#A1A1B2"
+                            android:textSize="9sp" />
+
+                        <TextView
+                            android:id="@+id/tvTipCounter"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="end"
+                            android:textColor="#A1A1B2"
+                            android:textSize="9sp"
+                            tools:text="1 / 4" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvTipBody"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="#F4F4F7"
+                        android:textSize="11sp"
+                        tools:text="@string/splash_tip_1" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/splash_tip_footer"
+                            android:textColor="#A1A1B2"
+                            android:textSize="9sp" />
+
+                        <View
+                            android:id="@+id/tipDot1"
+                            android:layout_width="5dp"
+                            android:layout_height="5dp"
+                            android:background="@drawable/bg_splash_dot_lilac" />
+
+                        <View
+                            android:id="@+id/tipDot2"
+                            android:layout_width="5dp"
+                            android:layout_height="5dp"
+                            android:layout_marginStart="5dp"
+                            android:background="@drawable/bg_splash_dot_dim" />
+
+                        <View
+                            android:id="@+id/tipDot3"
+                            android:layout_width="5dp"
+                            android:layout_height="5dp"
+                            android:layout_marginStart="5dp"
+                            android:background="@drawable/bg_splash_dot_dim" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tvFooter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/splash_footer"
+            android:textColor="#A1A1B2"
+            android:textSize="9sp" />
+
+        <TextView
+            android:id="@+id/tvBuild"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:letterSpacing="0.12"
+            android:textColor="#A1A1B2"
+            android:textSize="8sp"
+            tools:text="BUILD 2.4.1 · ANDROID" />
+    </LinearLayout>
+
+</FrameLayout>
