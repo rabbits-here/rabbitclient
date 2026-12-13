@@ -530,6 +530,11 @@
     <string name="splash_meta_left">Reading launcher data</string>
     <string name="splash_meta_working">Working\u2026</string>
     <string name="splash_meta_ready">Ready</string>
+    <string name="splash_stage_mods">Checking installed mods</string>
+    <string name="splash_stage_shaders">Warming up shaders</string>
+    <string name="splash_tagline_plain">Rabbit Client for Bedrock</string>
+    <string name="splash_status_preview">PREVIEW</string>
+    <string name="splash_build_plain">BUILD PREVIEW \u00b7 ANDROID</string>
     <string name="splash_tip_eyebrow">DID YOU KNOW</string>
     <string name="splash_tip_counter">%1$d / %2$d</string>
     <string name="splash_tip_1">The overlay button opens the mod menu. Tap a module there to change its settings.</string>
