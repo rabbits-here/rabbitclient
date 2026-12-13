@@ -62,18 +62,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/loader_chip"
-                    style="@style/Widget.Levi.Tag.Accent"
-                    android:layout_width="wrap_content"
-                    android:layout_height="26dp"
-                    android:layout_marginStart="8dp"
-                    android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/pkg_loader_name"
-                    android:textSize="10sp"
-                    android:visibility="gone" />
             </LinearLayout>
 
             <View
@@ -453,61 +441,6 @@
                             android:textSize="10sp" />
                     </LinearLayout>
                 </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_pane_glass_card"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/misans"
-                    android:letterSpacing="0.12"
-                    android:text="@string/home_announcement_label"
-                    android:textColor="@color/pane_text_label"
-                    android:textSize="9sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:fontFamily="@font/misans"
-                    android:text="@string/home_announcement_title"
-                    android:textColor="@color/pane_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="@font/misans"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/home_announcement_body"
-                    android:textColor="@color/pane_text_dim"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/home_read_announcement"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:fontFamily="@font/misans"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:text="@string/home_announcement_action"
-                    android:textColor="@color/pane_text_action"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
             </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView

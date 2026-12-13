@@ -1,41 +1,30 @@
 {
   "schemaVersion": 1,
-  "headline": "LeviLauncher v1.6.1",
-  "summary": "Added Discord Rich Presence and optional microphone permission, with faster startup and content management and improved Indonesian language support.",
+  "headline": "Rabbit Client beta",
+  "summary": "Rabbit Client is in beta testing. Version switching, the cape editor, new HUD modules and early Java shader support are here.",
   "sections": [
     {
       "title": "New Features",
       "items": [
         {
-          "text": "Added Discord Rich Presence to show launcher activity, Minecraft version, and elapsed time. No login required in LeviLauncher."
+          "text": "Version switcher: switch between installed Bedrock builds in one tap."
         },
         {
-          "text": "Added microphone permission for mod developers creating proximity voice chat mods. Disabled by default; enable it in Android's app permissions."
+          "text": "Cape editor: custom capes supported on every server."
+        },
+        {
+          "text": "More modules, more styles: new HUD modules plus ten fresh styling presets."
+        },
+        {
+          "text": "Java shaders: early experimental shader support."
         }
       ]
     },
     {
-      "title": "Improvements",
+      "title": "Beta Testing",
       "items": [
         {
-          "text": "Removed the foreground service. Update to BedrockTools v1.5.11 and enable No Disconnect to keep Minecraft running in the background and skip the loading screen when returning to the app."
-        },
-        {
-          "text": "Optimised native library extraction and caching to reduce repeated work and speed up Minecraft startup."
-        },
-        {
-          "text": "Optimised content management for faster pack imports and deletions, world list loading, and content counts."
-        },
-        {
-          "text": "The home screen now shows Skin Packs instead of Behavior Packs."
-        }
-      ]
-    },
-    {
-      "title": "Fixes",
-      "items": [
-        {
-          "text": "Fixed Indonesian locale handling and migrated existing language selections (#396)."
+          "text": "Rabbit Client is in beta testing. Your worlds, packs and modules now live in one place."
         }
       ]
     }

@@ -596,18 +596,8 @@ import okhttp3.OkHttpClient;
         binding.manageModsButton.setOnClickListener(v -> openModsFullscreen());
         binding.modCard.setOnClickListener(v -> openModsFullscreen());
         modsListContainer.setOnClickListener(v -> openModsFullscreen());
-        UiKit.tintSoftAccent(binding.loaderChip, 8);
 
         viewModel.getModsLiveData().observe(this, this::updateModsUI);
-        // An instance with LeviLamina installed shows it by the title (it is not listed among the mods).
-        binding.loaderChip.setOnClickListener(v -> org.levimc.launcher.ui.packages.PackageActions.openLoaderSettings(
-                this, versionManager != null ? versionManager.getSelectedVersion() : null));
-        viewModel.getLoaderLiveData().observe(this, llVersion -> {
-            boolean shown = llVersion != null;
-            binding.loaderChip.setVisibility(shown ? View.VISIBLE : View.GONE);
-            binding.loaderChip.setContentDescription(shown
-                    ? getString(R.string.pkg_loader_name) + " " + llVersion : null);
-        });
     }
 
     private void updateViewModelVersion() {
@@ -836,7 +826,6 @@ import okhttp3.OkHttpClient;
                 ? getString(R.string.home_whats_new)
                 : getString(R.string.home_whats_new_version, buildName));
         binding.homeFullChangelog.setOnClickListener(v -> ChangelogManager.showIfNeeded(this, () -> { }));
-        binding.homeReadAnnouncement.setOnClickListener(v -> startActivity(new Intent(this, NewsActivity.class)));
 
         binding.miscPkgRow.setOnClickListener(v -> startActivity(org.levimc.launcher.ui.packages.PackagesActivity.intent(
                 this, versionManager != null ? versionManager.getSelectedVersion() : null, null)));

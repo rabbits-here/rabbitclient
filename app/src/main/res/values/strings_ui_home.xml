@@ -16,10 +16,6 @@
     <string name="home_feature_cape_desc">Custom capes supported on every server.</string>
     <string name="home_feature_shaders">Java shaders</string>
     <string name="home_feature_shaders_desc">Early experimental shader support.</string>
-    <string name="home_announcement_label">ANNOUNCEMENT</string>
-    <string name="home_announcement_title">Not far from launch!</string>
-    <string name="home_announcement_body">Thanks to everyone who helped test Rabbit Client in beta. Your worlds, packs and modules now live in one place.</string>
-    <string name="home_announcement_action">Read announcement</string>
     <string name="rabbit_selected_build">Installed Minecraft version</string>
     <string name="rabbit_launch_now">Launch</string>
     <string name="rabbit_profile_title">Player profile</string>
