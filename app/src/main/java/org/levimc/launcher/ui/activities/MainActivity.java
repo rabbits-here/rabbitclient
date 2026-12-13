@@ -838,7 +838,6 @@ import okhttp3.OkHttpClient;
         binding.homeFullChangelog.setOnClickListener(v -> ChangelogManager.showIfNeeded(this, () -> { }));
         binding.homeReadAnnouncement.setOnClickListener(v -> startActivity(new Intent(this, NewsActivity.class)));
 
-        binding.miscCurseforgeRow.setOnClickListener(v -> startActivity(new Intent(this, CurseForgeActivity.class)));
         binding.miscPkgRow.setOnClickListener(v -> startActivity(org.levimc.launcher.ui.packages.PackagesActivity.intent(
                 this, versionManager != null ? versionManager.getSelectedVersion() : null, null)));
         binding.miscExternalModsRow.setOnClickListener(v -> startActivity(new Intent(this, ExternalModsActivity.class)));
@@ -867,8 +866,6 @@ import okhttp3.OkHttpClient;
         UiKit.tintIconChip(binding.homeWorldsChip, binding.homeWorldsIcon, UiKit.BLUE);
         UiKit.tintIconChip(binding.homeResourcePacksChip, binding.homeResourcePacksIcon, UiKit.PURPLE);
         UiKit.tintIconChip(binding.homeSkinPacksChip, binding.homeSkinPacksIcon, UiKit.ORANGE);
-        // The CurseForge logo keeps its own colors; only its chip is tinted.
-        UiKit.tintIconChip(binding.homeCurseforgeChip, null, UiKit.ORANGE);
         UiKit.tintIconChip(binding.homePkgChip, binding.homePkgIcon, UiKit.GREEN);
         UiKit.tintIconChip(binding.homeExternalModsChip, binding.homeExternalModsIcon, UiKit.INDIGO);
     }

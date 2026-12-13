@@ -83,45 +83,6 @@
                     <View style="@style/settings_Divider" />
                     <LinearLayout style="@style/settings_Row">
                         <LinearLayout style="@style/settings_RowText">
-                            <TextView style="@style/settings_RowTitle" android:text="@string/discord_rpc_settings_title" />
-                            <TextView style="@style/settings_RowDesc" android:text="@string/discord_rpc_settings_desc" />
-                        </LinearLayout>
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switch_discord_rpc"
-                            style="@style/settings_Switch" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="4dp">
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/discord_rpc_client_id"
-                            style="@style/Widget.Levi.Button.Secondary"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="start|center_vertical"
-                            android:text="@string/discord_rpc_client_id" />
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/discord_rpc_details"
-                            style="@style/Widget.Levi.Button.Secondary"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="start|center_vertical"
-                            android:text="@string/discord_rpc_details" />
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/discord_rpc_state"
-                            style="@style/Widget.Levi.Button.Secondary"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="start|center_vertical"
-                            android:text="@string/discord_rpc_state" />
-                    </LinearLayout>
-                    <View style="@style/settings_Divider" />
-                    <LinearLayout style="@style/settings_Row">
-                        <LinearLayout style="@style/settings_RowText">
                             <TextView style="@style/settings_RowTitle" android:text="@string/bedrock_voice_chat_title" />
                             <TextView style="@style/settings_RowDesc" android:text="@string/bedrock_voice_chat_desc" />
                         </LinearLayout>

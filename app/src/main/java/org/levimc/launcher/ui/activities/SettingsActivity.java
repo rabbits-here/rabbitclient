@@ -549,16 +549,6 @@ public class SettingsActivity extends BaseActivity {
         switchManagedLogin.setChecked(fs.isLauncherManagedMcLoginEnabled());
         switchManagedLogin.setOnCheckedChangeListener((btn, checked) -> fs.setLauncherManagedMcLoginEnabled(checked));
 
-        SwitchMaterial switchDiscordRpc = findViewById(R.id.switch_discord_rpc);
-        switchDiscordRpc.setChecked(fs.isDiscordRpcEnabled());
-        switchDiscordRpc.setOnCheckedChangeListener((btn, checked) -> fs.setDiscordRpcEnabled(checked));
-        bindDiscordRpcButton(R.id.discord_rpc_client_id, R.string.discord_rpc_edit_client_id,
-                fs.getDiscordRpcClientId(), fs::setDiscordRpcClientId);
-        bindDiscordRpcButton(R.id.discord_rpc_details, R.string.discord_rpc_edit_details,
-                fs.getDiscordRpcDetails(), fs::setDiscordRpcDetails);
-        bindDiscordRpcButton(R.id.discord_rpc_state, R.string.discord_rpc_edit_state,
-                fs.getDiscordRpcState(), fs::setDiscordRpcState);
-
         SwitchMaterial switchBvc = findViewById(R.id.switch_bedrock_voice_chat);
         switchBvc.setChecked(fs.isBedrockVoiceChatEnabled());
         switchBvc.setOnCheckedChangeListener((btn, checked) -> fs.setBedrockVoiceChatEnabled(checked));
@@ -593,40 +583,6 @@ public class SettingsActivity extends BaseActivity {
     private void updateBvcServerButton(MaterialButton button, String server) {
         String value = server == null || server.isEmpty() ? "not configured" : server;
         button.setText(getString(R.string.bedrock_voice_chat_server).replace("not configured", value));
-    }
-
-    private interface DiscordRpcValueWriter { void write(String value); }
-
-    private void bindDiscordRpcButton(int viewId, int titleRes, String currentValue, DiscordRpcValueWriter writer) {
-        MaterialButton button = findViewById(viewId);
-        updateDiscordRpcButton(button, viewId, currentValue);
-        button.setOnClickListener(v -> {
-            EditText input = new EditText(this, null, 0, R.style.Widget_Levi_Input);
-            input.setSingleLine(true);
-            input.setText(currentValue);
-            input.setSelection(input.length());
-            new CustomAlertDialog(this)
-                    .setTitleText(getString(titleRes))
-                    .setCustomView(input)
-                    .setNegativeButton(getString(R.string.cancel), null)
-                    .setPositiveButton(getString(R.string.discord_rpc_save), view -> {
-                        String value = input.getText().toString().trim();
-                        writer.write(value);
-                        updateDiscordRpcButton(button, viewId, value);
-                    })
-                    .show();
-        });
-    }
-
-    private void updateDiscordRpcButton(MaterialButton button, int viewId, String value) {
-        String safe = value == null ? "" : value;
-        if (viewId == R.id.discord_rpc_client_id) {
-            button.setText(getString(R.string.discord_rpc_client_id).replace("not configured", safe.isEmpty() ? "not configured" : safe));
-        } else if (viewId == R.id.discord_rpc_details) {
-            button.setText(getString(R.string.discord_rpc_details).replace("Playing Minecraft Bedrock", safe.isEmpty() ? "(empty)" : safe));
-        } else {
-            button.setText(getString(R.string.discord_rpc_state).replace("Rabbit Client", safe.isEmpty() ? "(empty)" : safe));
-        }
     }
 
     // #endregion
