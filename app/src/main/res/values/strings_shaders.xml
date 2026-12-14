@@ -1,26 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shaders_title">Rabbit Shaders</string>
-    <string name="shaders_subtitle">Java Edition shaders for Minecraft Bedrock, on the renderer your device has.</string>
-    <string name="shaders_renderer_title">Renderer</string>
-    <string name="shaders_renderer_opengl">OpenGL ES: %1$s</string>
-    <string name="shaders_renderer_vulkan">Vulkan: %1$s</string>
-    <string name="shaders_renderer_vulkan_yes">%1$s, supported</string>
-    <string name="shaders_renderer_vulkan_no">not reported by this device</string>
-    <string name="shaders_renderer_device">Device: %1$s</string>
-    <string name="shaders_renderer_note">Arke uses Vulkan 1.4 or OpenGL for Java shaders on Android. Minecraft picks its own backend. Rabbit Client does not change it.</string>
-    <string name="shaders_status_title">Shader support</string>
-    <string name="shaders_status_arke_yes">Arke: installed in this instance.</string>
-    <string name="shaders_status_arke_no">Arke: not installed in this instance.</string>
-    <string name="shaders_status_levi_yes">LeviLamina: found.</string>
-    <string name="shaders_status_levi_no">LeviLamina: not found. Arke needs it.</string>
-    <string name="shaders_status_no_instance">Select an instance first. The launcher then shows its shader packs.</string>
-    <string name="shaders_status_no_renderer">This device reports no Vulkan and no OpenGL ES version. Shaders may not load.</string>
-    <string name="shaders_get_arke">Get Arke</string>
-    <string name="shaders_packs_title">Installed shader packs</string>
-    <string name="shaders_packs_where">Packs live in mods/arke/shaderpacks. A disabled pack moves to mods/arke/shaderpacks-disabled, so no file is lost.</string>
-    <string name="shaders_packs_empty">No shader packs yet. Import an Iris or OptiFine pack (.zip) to start.</string>
-    <string name="shaders_pack_state">%1$s, %2$s.</string>
+    <string name="shaders_subtitle">Import a Java Edition shader pack. Arke reads it in the game.</string>
+    <string name="shaders_no_instance">Select an instance first.</string>
+    <string name="shaders_packs_empty">No shader packs yet. Import an Iris or OptiFine pack (.zip).</string>
+    <string name="shaders_pack_state">%1$s, %2$s</string>
     <string name="shaders_pack_enabled">enabled</string>
     <string name="shaders_pack_disabled">disabled</string>
     <string name="shaders_enable">Enable</string>
@@ -30,5 +14,7 @@
     <string name="shaders_importing">Importing the pack…</string>
     <string name="shaders_imported">Pack added: %1$s</string>
     <string name="shaders_error">%1$s</string>
-    <string name="shaders_footer">Shader support runs inside Minecraft through Arke. This screen cannot start a shader test. Check your packs in the game after you enable them.</string>
+    <string name="shaders_setup_running">Setting up LeviLamina…</string>
+    <string name="shaders_setup_done">LeviLamina is installed.</string>
+    <string name="shaders_setup_failed">LeviLamina setup failed: %1$s</string>
 </resources>

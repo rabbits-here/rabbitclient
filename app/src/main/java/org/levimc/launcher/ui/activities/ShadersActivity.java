@@ -1,7 +1,6 @@
 package org.levimc.launcher.ui.activities;
 
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -17,22 +16,26 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.levimc.launcher.R;
+import org.levimc.launcher.core.packages.InstalledPackages;
+import org.levimc.launcher.core.packages.LeviLamina;
+import org.levimc.launcher.core.packages.PackageService;
+import org.levimc.launcher.core.packages.engine.Cancel;
+import org.levimc.launcher.core.packages.engine.Listener;
 import org.levimc.launcher.core.shaders.ShaderPackStore;
-import org.levimc.launcher.core.shaders.ShaderRendererInfo;
 import org.levimc.launcher.core.versions.GameVersion;
 import org.levimc.launcher.core.versions.VersionManager;
 
-import java.io.InputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Rabbit Shaders: the renderer the device has, the Arke status of the instance, and the Java
- * shader packs in mods/arke/shaderpacks. Arke does the rendering; this screen only shows facts
- * and moves pack folders in and out of the folder Arke reads.
+ * Rabbit Shaders: import a Java Edition shader pack and turn packs on and off.
+ *
+ * Packs go to mods/arke/shaderpacks, where Arke reads them. Arke needs LeviLamina, so this screen
+ * installs LeviLamina for the instance when it is missing.
  */
 public final class ShadersActivity extends BaseActivity {
     private static final int REQUEST_IMPORT = 5201;
@@ -43,19 +46,20 @@ public final class ShadersActivity extends BaseActivity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private ShaderPackStore store;
+    private GameVersion version;
     private LinearLayout packsContainer;
     private TextView packsEmpty;
     private TextView statusText;
-    private Button arkeButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         VersionManager versionManager = VersionManager.get(this);
-        GameVersion version = versionManager == null ? null : versionManager.getSelectedVersion();
+        version = versionManager == null ? null : versionManager.getSelectedVersion();
         store = new ShaderPackStore(version == null ? null : version.modsDir);
         setContentView(buildUi());
         refresh();
+        ensureLeviLamina();
     }
 
     @Override
@@ -80,19 +84,17 @@ public final class ShadersActivity extends BaseActivity {
         subtitle.setText(R.string.shaders_subtitle);
         subtitle.setTextColor(TEXT_SECONDARY);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        subtitle.setPadding(0, dp(2), 0, dp(10));
+        subtitle.setPadding(0, dp(2), 0, dp(12));
         content.addView(subtitle);
 
-        content.addView(rendererCard());
-        content.addView(statusCard());
         content.addView(packsCard());
 
-        TextView footer = new TextView(this);
-        footer.setText(R.string.shaders_footer);
-        footer.setTextColor(TEXT_SECONDARY);
-        footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        footer.setPadding(dp(4), dp(12), dp(4), dp(4));
-        content.addView(footer);
+        statusText = new TextView(this);
+        statusText.setTextColor(TEXT_SECONDARY);
+        statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusText.setPadding(dp(4), dp(10), dp(4), dp(4));
+        statusText.setVisibility(View.GONE);
+        content.addView(statusText);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -119,13 +121,23 @@ public final class ShadersActivity extends BaseActivity {
         return card;
     }
 
-    private TextView cardTitle(int text) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextColor(TEXT_PRIMARY);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        view.setPadding(0, 0, 0, dp(6));
-        return view;
+    private View packsCard() {
+        LinearLayout card = card();
+
+        Button importButton = pillButton(R.string.shaders_import, v -> startImport());
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, 0, 0, dp(6));
+        row.addView(importButton, weightParams());
+        card.addView(row);
+
+        packsContainer = new LinearLayout(this);
+        packsContainer.setOrientation(LinearLayout.VERTICAL);
+        card.addView(packsContainer);
+
+        packsEmpty = body(getString(R.string.shaders_packs_empty));
+        packsEmpty.setPadding(0, dp(8), 0, 0);
+        card.addView(packsEmpty);
+        return card;
     }
 
     private TextView body(String text) {
@@ -135,57 +147,6 @@ public final class ShadersActivity extends BaseActivity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         view.setLineSpacing(dp(3), 1f);
         return view;
-    }
-
-    private View rendererCard() {
-        LinearLayout card = card();
-        card.addView(cardTitle(R.string.shaders_renderer_title));
-        ShaderRendererInfo info = ShaderRendererInfo.detect(this);
-        StringBuilder text = new StringBuilder();
-        text.append(getString(R.string.shaders_renderer_opengl, info.openGlVersion)).append('\n');
-        text.append(getString(R.string.shaders_renderer_vulkan,
-                info.vulkanSupported
-                        ? getString(R.string.shaders_renderer_vulkan_yes, info.vulkanVersion)
-                        : getString(R.string.shaders_renderer_vulkan_no))).append('\n');
-        text.append(getString(R.string.shaders_renderer_device, info.deviceSummary)).append('\n');
-        text.append(getString(R.string.shaders_renderer_note, info.recommendedBackend()));
-        card.addView(body(text.toString()));
-        return card;
-    }
-
-    private View statusCard() {
-        LinearLayout card = card();
-        card.addView(cardTitle(R.string.shaders_status_title));
-        statusText = body("");
-        card.addView(statusText);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(10), 0, 0);
-        arkeButton = pillButton(R.string.shaders_get_arke, v -> openMods());
-        actions.addView(arkeButton, weightParams());
-        card.addView(actions);
-        return card;
-    }
-
-    private View packsCard() {
-        LinearLayout card = card();
-        card.addView(cardTitle(R.string.shaders_packs_title));
-        card.addView(body(getString(R.string.shaders_packs_where)));
-
-        Button importButton = pillButton(R.string.shaders_import, v -> startImport());
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, dp(10), 0, dp(6));
-        row.addView(importButton, weightParams());
-        card.addView(row);
-
-        packsContainer = new LinearLayout(this);
-        packsContainer.setOrientation(LinearLayout.VERTICAL);
-        card.addView(packsContainer);
-
-        packsEmpty = body(getString(R.string.shaders_packs_empty));
-        card.addView(packsEmpty);
-        return card;
     }
 
     private Button pillButton(int text, View.OnClickListener listener) {
@@ -211,22 +172,6 @@ public final class ShadersActivity extends BaseActivity {
     }
 
     private void refresh() {
-        ShaderRendererInfo info = ShaderRendererInfo.detect(this);
-        boolean arke = store.arkeInstalled();
-        boolean levi = store.leviLaminaInstalled();
-        StringBuilder status = new StringBuilder();
-        status.append(getString(arke ? R.string.shaders_status_arke_yes : R.string.shaders_status_arke_no))
-                .append('\n');
-        status.append(getString(levi ? R.string.shaders_status_levi_yes : R.string.shaders_status_levi_no));
-        if (!store.hasInstance()) {
-            status.setLength(0);
-            status.append(getString(R.string.shaders_status_no_instance));
-        } else if (arke && !info.vulkanSupported && "unknown".equals(info.openGlVersion)) {
-            status.append('\n').append(getString(R.string.shaders_status_no_renderer));
-        }
-        statusText.setText(status.toString());
-        arkeButton.setEnabled(store.hasInstance());
-
         packsContainer.removeAllViews();
         List<ShaderPackStore.Pack> packs = store.list();
         packsEmpty.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
@@ -256,11 +201,10 @@ public final class ShadersActivity extends BaseActivity {
         row.addView(name);
 
         TextView detail = new TextView(this);
-        String size = android.text.format.Formatter.formatShortFileSize(this, pack.bytes);
         detail.setText(getString(R.string.shaders_pack_state,
                 getString(pack.enabled ? R.string.shaders_pack_enabled : R.string.shaders_pack_disabled),
-                size) + " " + pack.note);
-        detail.setTextColor(pack.readable ? TEXT_SECONDARY : 0xFFFFB86B);
+                android.text.format.Formatter.formatShortFileSize(this, pack.bytes)));
+        detail.setTextColor(TEXT_SECONDARY);
         detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         detail.setPadding(0, dp(2), 0, dp(6));
         row.addView(detail);
@@ -285,8 +229,7 @@ public final class ShadersActivity extends BaseActivity {
                 store.setEnabled(pack, !pack.enabled);
                 runOnUiThread(this::refresh);
             } catch (Exception error) {
-                runOnUiThread(() -> toast(getString(R.string.shaders_error,
-                        error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.shaders_error, message(error))));
             }
         });
     }
@@ -297,15 +240,14 @@ public final class ShadersActivity extends BaseActivity {
                 store.delete(pack);
                 runOnUiThread(this::refresh);
             } catch (Exception error) {
-                runOnUiThread(() -> toast(getString(R.string.shaders_error,
-                        error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.shaders_error, message(error))));
             }
         });
     }
 
     private void startImport() {
         if (!store.hasInstance()) {
-            toast(getString(R.string.shaders_status_no_instance));
+            toast(getString(R.string.shaders_no_instance));
             return;
         }
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -322,7 +264,9 @@ public final class ShadersActivity extends BaseActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_IMPORT || resultCode != RESULT_OK
-                || data == null || data.getData() == null) return;
+                || data == null || data.getData() == null) {
+            return;
+        }
         Uri uri = data.getData();
         String name = uri.getLastPathSegment();
         toast(getString(R.string.shaders_importing));
@@ -335,19 +279,58 @@ public final class ShadersActivity extends BaseActivity {
                     toast(getString(R.string.shaders_imported, folder));
                 });
             } catch (Exception error) {
-                String message = error.getMessage() == null
-                        ? error.getClass().getSimpleName() : error.getMessage();
-                runOnUiThread(() -> toast(getString(R.string.shaders_error, message)));
+                runOnUiThread(() -> toast(getString(R.string.shaders_error, message(error))));
             }
         });
     }
 
-    private void openMods() {
-        try {
-            startActivity(new Intent(this, ExternalModsActivity.class));
-        } catch (Exception error) {
-            toast(getString(R.string.shaders_error, "Cannot open the mod list"));
+    /** Installs LeviLamina for the instance when it is missing; Arke needs it. */
+    private void ensureLeviLamina() {
+        if (version == null || !store.hasInstance()) return;
+        io.execute(() -> {
+            if (leviLaminaInstalled()) return;
+            runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_running)));
+            String code;
+            try {
+                code = LeviLamina.install(new Cancel().withTimeout(PackageService.TASK_TIMEOUT_MS),
+                        Listener.NONE, version, "");
+            } catch (Exception error) {
+                String detail = message(error);
+                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_failed, detail)));
+                return;
+            }
+            if (code == null || code.isEmpty()) {
+                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_done)));
+            } else {
+                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_failed, code)));
+            }
+        });
+    }
+
+    /** True when the instance has LeviLamina, read from the package list it keeps. */
+    private boolean leviLaminaInstalled() {
+        File modsDir = version == null ? null : version.modsDir;
+        File instanceDir = modsDir == null ? null : modsDir.getParentFile();
+        if (instanceDir != null
+                && (new File(instanceDir, ".lip/state.json").isFile()
+                || new File(instanceDir, "tooth_lock.json").isFile())) {
+            try {
+                InstalledPackages installed = InstalledPackages.read(instanceDir);
+                if (installed != null && installed.leviLamina() != null) return true;
+            } catch (Exception ignored) {
+            }
         }
+        return store.leviLaminaInstalled();
+    }
+
+    private void showStatus(String message) {
+        if (isFinishing() || isDestroyed()) return;
+        statusText.setText(message);
+        statusText.setVisibility(View.VISIBLE);
+    }
+
+    private String message(Exception error) {
+        return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
     }
 
     private void toast(String message) {
