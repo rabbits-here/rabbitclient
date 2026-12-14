@@ -1166,6 +1166,8 @@ public class InbuiltOverlayManager {
         if (hudOverlay != null) {
             hudOverlay.setHudEditorMode(active);
         }
+        if (active) PojavControls.setHudVisible(true);
+        PojavControls.setEditMode(active);
 
         if (modMenuButton != null) {
             if (active) {

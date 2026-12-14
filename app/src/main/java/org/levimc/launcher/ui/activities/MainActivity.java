@@ -830,6 +830,7 @@ import okhttp3.OkHttpClient;
         binding.miscPkgRow.setOnClickListener(v -> startActivity(org.levimc.launcher.ui.packages.PackagesActivity.intent(
                 this, versionManager != null ? versionManager.getSelectedVersion() : null, null)));
         binding.miscExternalModsRow.setOnClickListener(v -> startActivity(new Intent(this, ExternalModsActivity.class)));
+        binding.miscShadersRow.setOnClickListener(v -> startActivity(new Intent(this, ShadersActivity.class)));
     }
 
     /** Colors that depend on the chosen theme color, and the per-category icon chips. */

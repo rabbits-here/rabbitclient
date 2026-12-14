@@ -808,6 +808,36 @@
                                 android:src="@drawable/ic_ui_chevron_right"
                                 app:tint="@color/ui_muted" />
                         </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/misc_shaders_row"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_ui_row"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp">
+                            <ImageView
+                                android:id="@+id/home_shaders_icon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_plugin"
+                                app:tint="@color/ui_muted" />
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:text="@string/shaders_title"
+                                android:textAppearance="@style/TextAppearance.Levi.Body" />
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:src="@drawable/ic_ui_chevron_right"
+                                app:tint="@color/ui_muted" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

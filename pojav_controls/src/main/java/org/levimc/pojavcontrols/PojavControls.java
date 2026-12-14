@@ -47,6 +47,12 @@ public final class PojavControls {
         return true;
     }
 
+    /** HUD editor mode: the buttons show and drag to a new place, saved when it ends. */
+    public static synchronized void setEditMode(boolean editing) {
+        if (overlay == null) return;
+        overlay.setEditMode(editing);
+    }
+
     public static synchronized boolean isEditorOpen() {
         return editor != null && editor.isAttachedToWindow();
     }

@@ -35,6 +35,7 @@ final class PojavControlOverlay extends ViewGroup {
     private final Map<View, DrawerPlacement> drawerPlacements = new HashMap<>();
     private CustomControls profile;
     private boolean controlsVisible = true;
+    private boolean editMode;
     private boolean virtualMouse;
     private float virtualCursorX = Float.NaN;
     private float virtualCursorY = Float.NaN;
@@ -86,6 +87,32 @@ final class PojavControlOverlay extends ViewGroup {
         updateVirtualMouseButtons();
         requestLayout();
         invalidate();
+    }
+
+    /** HUD editor mode: every control shows and can be dragged to a new place, which is saved. */
+    void setEditMode(boolean editing) {
+        if (editMode == editing) return;
+        editMode = editing;
+        if (editing) {
+            controlsVisible = true;
+            for (DrawerRuntime drawer : drawers) drawer.open = true;
+            for (RuntimeButton button : buttons) button.setEditMode(true);
+            for (RuntimeJoystick joystick : joysticks) joystick.setEditMode(true);
+            updateVisibility();
+            requestLayout();
+            invalidate();
+        } else {
+            persistEdit();
+            reloadProfile();
+        }
+    }
+
+    void persistEdit() {
+        if (profile == null) return;
+        try {
+            repository.save(repository.activeName(), profile);
+        } catch (Exception ignored) {
+        }
     }
 
     void releaseAll() {
@@ -238,6 +265,10 @@ final class PojavControlOverlay extends ViewGroup {
         public boolean onTouchEvent(MotionEvent event) {
             int action = event.getActionMasked();
             int actionIndex = event.getActionIndex();
+            if (editMode) {
+                release();
+                return true;
+            }
             if (!virtualMouse) {
                 return handleGameplayTouch(event);
             }
@@ -376,13 +407,13 @@ final class PojavControlOverlay extends ViewGroup {
     }
 
     private void addRuntimeButton(ControlData data) {
-        RuntimeButton button = new RuntimeButton(getContext(), data, host, this::handleSpecialAction);
+        RuntimeButton button = new RuntimeButton(this, getContext(), data, host, this::handleSpecialAction);
         buttons.add(button);
         addView(button);
     }
 
     private void addDrawer(ControlDrawerData data) {
-        RuntimeButton pull = new RuntimeButton(getContext(), data.properties, host, this::handleSpecialAction);
+        RuntimeButton pull = new RuntimeButton(this, getContext(), data.properties, host, this::handleSpecialAction);
         DrawerRuntime runtime = new DrawerRuntime(data, pull);
         pull.setOnClickListener(view -> {
             runtime.open = !runtime.open;
@@ -391,7 +422,7 @@ final class PojavControlOverlay extends ViewGroup {
         buttons.add(pull);
         addView(pull);
         for (int i = 0; i < data.buttonProperties.size(); i++) {
-            RuntimeButton button = new RuntimeButton(getContext(), data.buttonProperties.get(i), host,
+            RuntimeButton button = new RuntimeButton(this, getContext(), data.buttonProperties.get(i), host,
                     this::handleSpecialAction);
             runtime.children.add(button);
             buttons.add(button);
@@ -428,13 +459,13 @@ final class PojavControlOverlay extends ViewGroup {
         boolean menu = host.pojavIsMenuOpen();
         for (RuntimeButton button : buttons) {
             boolean specialToggle = button.data.keycodes[0] == ControlData.SPECIALBTN_TOGGLECTRL;
-            boolean visible = specialToggle || (controlsVisible && button.isVisibleForMode(menu));
+            boolean visible = editMode || specialToggle || (controlsVisible && button.isVisibleForMode(menu));
             DrawerPlacement placement = drawerPlacements.get(button);
-            if (placement != null) visible &= placement.runtime.open;
+            if (placement != null && !editMode) visible &= placement.runtime.open;
             button.setVisibility(visible ? VISIBLE : GONE);
         }
         for (RuntimeJoystick joystick : joysticks) {
-            boolean visible = controlsVisible && joystick.isVisibleForMode(menu);
+            boolean visible = editMode || (controlsVisible && joystick.isVisibleForMode(menu));
             joystick.setVisibility(visible ? VISIBLE : GONE);
             if (!visible) joystick.release();
         }
@@ -556,6 +587,7 @@ final class PojavControlOverlay extends ViewGroup {
 
     private static final class RuntimeButton extends TextView {
         final ControlData data;
+        private final PojavControlOverlay overlay;
         private final PojavControlsHost host;
         private final SpecialActionHandler specialHandler;
         private boolean pressed;
@@ -566,10 +598,17 @@ final class PojavControlOverlay extends ViewGroup {
         private boolean virtualMouseActive;
         private float passThroughX;
         private float passThroughY;
+        private boolean editMode;
+        private boolean dragging;
+        private float dragRawX;
+        private float dragRawY;
+        private int dragStartLeft;
+        private int dragStartTop;
 
-        RuntimeButton(Context context, ControlData data, PojavControlsHost host,
-                      SpecialActionHandler specialHandler) {
+        RuntimeButton(PojavControlOverlay overlay, Context context, ControlData data,
+                      PojavControlsHost host, SpecialActionHandler specialHandler) {
             super(context);
+            this.overlay = overlay;
             this.data = data;
             this.host = host;
             this.specialHandler = specialHandler;
@@ -587,8 +626,68 @@ final class PojavControlOverlay extends ViewGroup {
             return menu ? data.displayInMenu : data.displayInGame;
         }
 
+        void setEditMode(boolean editing) {
+            editMode = editing;
+            dragging = false;
+            setClickable(!editing);
+            if (editing) {
+                setTranslationX(0f);
+                setTranslationY(0f);
+            }
+        }
+
+        private boolean handleEditTouch(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragRawX = event.getRawX();
+                    dragRawY = event.getRawY();
+                    dragStartLeft = getLeft();
+                    dragStartTop = getTop();
+                    dragging = false;
+                    setTranslationX(0f);
+                    setTranslationY(0f);
+                    bringToFront();
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = event.getRawX() - dragRawX;
+                    float dy = event.getRawY() - dragRawY;
+                    if (!dragging && Math.hypot(dx, dy) > 6f * getResources().getDisplayMetrics().density) {
+                        dragging = true;
+                    }
+                    if (dragging) {
+                        float maxX = Math.max(0f, overlay.getWidth() - getWidth());
+                        float maxY = Math.max(0f, overlay.getHeight() - getHeight());
+                        float x = Math.max(0f, Math.min(dragStartLeft + dx, maxX));
+                        float y = Math.max(0f, Math.min(dragStartTop + dy, maxY));
+                        setTranslationX(x - getLeft());
+                        setTranslationY(y - getTop());
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    if (dragging) {
+                        int x = Math.max(0, Math.round(getLeft() + getTranslationX()));
+                        int y = Math.max(0, Math.round(getTop() + getTranslationY()));
+                        data.dynamicX = Integer.toString(x);
+                        data.dynamicY = Integer.toString(y);
+                        data.normalize();
+                        overlay.persistEdit();
+                        setTranslationX(0f);
+                        setTranslationY(0f);
+                        overlay.requestLayout();
+                    }
+                    dragging = false;
+                    return true;
+                }
+                default:
+                    return true;
+            }
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (editMode) return handleEditTouch(event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
                 outside = false;
@@ -739,6 +838,10 @@ final class PojavControlOverlay extends ViewGroup {
 
         boolean isVisibleForMode(boolean menu) {
             return menu ? data.displayInMenu : data.displayInGame;
+        }
+
+        void setEditMode(boolean editing) {
+            release();
         }
 
         @Override
