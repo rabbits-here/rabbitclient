@@ -31,8 +31,9 @@ import java.util.Random;
 public class SplashActivity extends BaseActivity {
 
     private static final long PROGRESS_DURATION_MS = 2900L;
-    private static final long TIP_FIRST_DELAY_MS = 1400L;
-    private static final long TIP_INTERVAL_MS = 2900L;
+    /** Tips swap every 700 ms, so all four show inside the 2.9 s splash. */
+    private static final long TIP_FIRST_DELAY_MS = 700L;
+    private static final long TIP_INTERVAL_MS = 700L;
     private static final int TIP_COUNT = 4;
     private static final int[] TIP_TITLES = {
             R.string.splash_tip_1,
@@ -343,6 +344,11 @@ public class SplashActivity extends BaseActivity {
         glowAnimator.start();
     }
 
+    /**
+     * The sweep runs inside barClip, which is as wide as the filled part of the bar.
+     * There is no track behind the bar, so a sweep that left the fill would glow over
+     * empty space.
+     */
     private void startSheenAnimation() {
         if (binding.barSheen.getWidth() == 0) {
             binding.barSheen.post(this::startSheenAnimation);
@@ -354,10 +360,11 @@ public class SplashActivity extends BaseActivity {
         sheenAnimator.setRepeatCount(ValueAnimator.INFINITE);
         sheenAnimator.setInterpolator(new LinearInterpolator());
         sheenAnimator.addUpdateListener(animation -> {
-            int trackWidth = binding.barTrack.getWidth();
+            int clipWidth = binding.barClip.getWidth();
             int sheenWidth = binding.barSheen.getWidth();
+            if (clipWidth <= 0) return;
             float value = (float) animation.getAnimatedValue();
-            binding.barSheen.setTranslationX(-sheenWidth + (trackWidth + sheenWidth) * value);
+            binding.barSheen.setTranslationX(-sheenWidth + (clipWidth + sheenWidth) * value);
         });
         sheenAnimator.start();
     }
@@ -423,6 +430,8 @@ public class SplashActivity extends BaseActivity {
             int fillWidth = Math.max(dp(6), Math.round(trackWidth * bounded));
             binding.barFill.getLayoutParams().width = fillWidth;
             binding.barFill.requestLayout();
+            binding.barClip.getLayoutParams().width = fillWidth;
+            binding.barClip.requestLayout();
             int knobX = Math.max(0, Math.min(trackWidth - knobWidth, fillWidth - knobWidth / 2));
             binding.barKnob.setTranslationX(knobX);
         }

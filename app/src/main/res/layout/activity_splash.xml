@@ -264,12 +264,19 @@
                             android:layout_gravity="start|center_vertical"
                             android:background="@drawable/bg_splash_bar_fill" />
 
-                        <View
-                            android:id="@+id/barSheen"
-                            android:layout_width="90dp"
+                        <FrameLayout
+                            android:id="@+id/barClip"
+                            android:layout_width="0dp"
                             android:layout_height="6dp"
                             android:layout_gravity="start|center_vertical"
-                            android:background="@drawable/bg_splash_sheen" />
+                            android:clipChildren="true">
+
+                            <View
+                                android:id="@+id/barSheen"
+                                android:layout_width="90dp"
+                                android:layout_height="6dp"
+                                android:background="@drawable/bg_splash_sheen" />
+                        </FrameLayout>
 
                         <View
                             android:id="@+id/barKnob"
