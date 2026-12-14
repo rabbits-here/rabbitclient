@@ -77,7 +77,7 @@ final class PojavControlOverlay extends ViewGroup {
         addView(runtimeSurface);
         for (ControlData data : profile.mControlDataList) addRuntimeButton(data);
         for (ControlJoystickData data : profile.mJoystickDataList) {
-            RuntimeJoystick joystick = new RuntimeJoystick(getContext(), data, host);
+            RuntimeJoystick joystick = new RuntimeJoystick(this, getContext(), data, host);
             joysticks.add(joystick);
             addView(joystick);
         }
@@ -814,6 +814,7 @@ final class PojavControlOverlay extends ViewGroup {
 
     private static final class RuntimeJoystick extends View {
         final ControlJoystickData data;
+        private final PojavControlOverlay overlay;
         private final PojavControlsHost host;
         private final Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint knobPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -824,9 +825,17 @@ final class PojavControlOverlay extends ViewGroup {
         private int pointer = -1;
         private int direction;
         private boolean forwardLocked;
+        private boolean editMode;
+        private boolean dragging;
+        private float dragRawX;
+        private float dragRawY;
+        private int dragStartLeft;
+        private int dragStartTop;
 
-        RuntimeJoystick(Context context, ControlJoystickData data, PojavControlsHost host) {
+        RuntimeJoystick(PojavControlOverlay overlay, Context context, ControlJoystickData data,
+                        PojavControlsHost host) {
             super(context);
+            this.overlay = overlay;
             this.data = data;
             this.host = host;
             basePaint.setColor(data.bgColor);
@@ -842,6 +851,63 @@ final class PojavControlOverlay extends ViewGroup {
 
         void setEditMode(boolean editing) {
             release();
+            editMode = editing;
+            dragging = false;
+            setClickable(!editing);
+            if (editing) {
+                setTranslationX(0f);
+                setTranslationY(0f);
+            }
+        }
+
+        private boolean handleEditTouch(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragRawX = event.getRawX();
+                    dragRawY = event.getRawY();
+                    dragStartLeft = getLeft();
+                    dragStartTop = getTop();
+                    dragging = false;
+                    setTranslationX(0f);
+                    setTranslationY(0f);
+                    bringToFront();
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = event.getRawX() - dragRawX;
+                    float dy = event.getRawY() - dragRawY;
+                    if (!dragging && Math.hypot(dx, dy) > 6f * getResources().getDisplayMetrics().density) {
+                        dragging = true;
+                    }
+                    if (dragging) {
+                        float maxX = Math.max(0f, overlay.getWidth() - getWidth());
+                        float maxY = Math.max(0f, overlay.getHeight() - getHeight());
+                        float x = Math.max(0f, Math.min(dragStartLeft + dx, maxX));
+                        float y = Math.max(0f, Math.min(dragStartTop + dy, maxY));
+                        setTranslationX(x - getLeft());
+                        setTranslationY(y - getTop());
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    if (dragging) {
+                        int x = Math.max(0, Math.round(getLeft() + getTranslationX()));
+                        int y = Math.max(0, Math.round(getTop() + getTranslationY()));
+                        data.dynamicX = Integer.toString(x);
+                        data.dynamicY = Integer.toString(y);
+                        data.normalize();
+                        overlay.persistEdit();
+                        setTranslationX(0f);
+                        setTranslationY(0f);
+                        overlay.requestLayout();
+                    }
+                    dragging = false;
+                    return true;
+                }
+                default:
+                    return true;
+            }
         }
 
         @Override
@@ -859,6 +925,7 @@ final class PojavControlOverlay extends ViewGroup {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (editMode) return handleEditTouch(event);
             int action = event.getActionMasked();
             int actionIndex = event.getActionIndex();
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
