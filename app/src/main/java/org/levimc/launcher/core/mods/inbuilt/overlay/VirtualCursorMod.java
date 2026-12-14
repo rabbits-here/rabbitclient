@@ -6,6 +6,8 @@ import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import org.levimc.launcher.core.mods.inbuilt.model.ModIds;
+
 public class VirtualCursorMod {
     private static boolean active = false;
     private static float cursorX = 0;
@@ -41,7 +43,7 @@ public class VirtualCursorMod {
                 if (!(content instanceof ViewGroup)) return;
                 cursorRoot = (ViewGroup) content;
                 cursorView = new android.widget.ImageView(activity);
-                cursorView.setImageResource(org.levimc.launcher.R.drawable.ic_virtual_cursor);
+                cursorView.setImageResource(ModIconHelper.getModIcon(ModIds.VIRTUAL_CURSOR));
                 cursorView.setClickable(false);
                 cursorView.setFocusable(false);
                 cursorView.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);

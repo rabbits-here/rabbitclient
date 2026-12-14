@@ -31,15 +31,13 @@ import java.util.Random;
 public class SplashActivity extends BaseActivity {
 
     private static final long PROGRESS_DURATION_MS = 2900L;
-    /** Tips swap every 700 ms, so all four show inside the 2.9 s splash. */
-    private static final long TIP_FIRST_DELAY_MS = 700L;
-    private static final long TIP_INTERVAL_MS = 700L;
-    private static final int TIP_COUNT = 4;
+    /** Two tips only, swapped once: quick to read and done well before the splash ends. */
+    private static final long TIP_FIRST_DELAY_MS = 900L;
+    private static final long TIP_INTERVAL_MS = 1200L;
+    private static final int TIP_COUNT = 2;
     private static final int[] TIP_TITLES = {
             R.string.splash_tip_1,
-            R.string.splash_tip_2,
-            R.string.splash_tip_3,
-            R.string.splash_tip_4
+            R.string.splash_tip_2
     };
 
     /** Status line changes, in ms from the start of the sequence. */
@@ -159,6 +157,7 @@ public class SplashActivity extends BaseActivity {
     private void applyTipDots(int index) {
         View[] dots = {binding.tipDot1, binding.tipDot2, binding.tipDot3, binding.tipDot4};
         for (int i = 0; i < dots.length; i++) {
+            dots[i].setVisibility(i < TIP_COUNT ? View.VISIBLE : View.GONE);
             dots[i].setBackgroundResource(i == index
                     ? R.drawable.bg_splash_dot_lilac
                     : R.drawable.bg_splash_dot_dim);

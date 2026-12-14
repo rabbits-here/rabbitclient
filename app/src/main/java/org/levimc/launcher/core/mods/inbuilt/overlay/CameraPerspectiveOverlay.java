@@ -19,7 +19,7 @@ public class CameraPerspectiveOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return R.drawable.ic_camera;
+        return ModIconHelper.getModIcon(ModIds.CAMERA_PERSPECTIVE);
     }
 
     @Override
@@ -34,8 +34,8 @@ public class CameraPerspectiveOverlay extends BaseOverlayButton {
 
     private void setPressedIcon(boolean pressed) {
         if (overlayView instanceof ImageButton) {
-            ((ImageButton) overlayView).setImageResource(
-                    pressed ? R.drawable.ic_camera_pressed : R.drawable.ic_camera);
+            ((ImageButton) overlayView).setImageResource(ModIconHelper.getModIcon(ModIds.CAMERA_PERSPECTIVE));
+            overlayView.setAlpha(pressed ? 0.7f : getButtonOpacity());
         }
     }
 

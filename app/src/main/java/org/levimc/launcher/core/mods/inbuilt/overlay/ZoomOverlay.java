@@ -26,7 +26,7 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return isZooming ? R.drawable.ic_zoom_pressed : R.drawable.ic_zoom_normal;
+        return ModIconHelper.getModIcon(ModIds.ZOOM);
     }
 
     @Override
@@ -111,7 +111,8 @@ public class ZoomOverlay extends BaseOverlayButton {
             ImageButton btn = (ImageButton) overlayView;
             float userOpacity = getButtonOpacity();
             btn.setAlpha(userOpacity);
-            btn.setImageResource(active ? R.drawable.ic_zoom_pressed : R.drawable.ic_zoom_normal);
+            btn.setImageResource(ModIconHelper.getModIcon(ModIds.ZOOM));
+            btn.setAlpha(active ? 1f : getButtonOpacity());
         }
     }
 

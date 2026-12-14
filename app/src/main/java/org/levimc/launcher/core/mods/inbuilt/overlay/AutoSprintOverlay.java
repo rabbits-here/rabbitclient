@@ -21,7 +21,7 @@ public class AutoSprintOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return isActive ? R.drawable.ic_sprint_pressed : R.drawable.ic_sprint_normal;
+        return ModIconHelper.getModIcon(ModIds.AUTO_SPRINT);
     }
 
     @Override
@@ -38,8 +38,8 @@ public class AutoSprintOverlay extends BaseOverlayButton {
         if (overlayView != null) {
             ImageButton btn = overlayView.findViewById(R.id.mod_overlay_button);
             if (btn != null) {
-                btn.setAlpha(getButtonOpacity());
-                btn.setImageResource(active ? R.drawable.ic_sprint_pressed : R.drawable.ic_sprint_normal);
+                btn.setAlpha(active ? 1f : getButtonOpacity());
+                btn.setImageResource(ModIconHelper.getModIcon(ModIds.AUTO_SPRINT));
             }
         }
     }

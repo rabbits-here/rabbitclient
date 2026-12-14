@@ -25,7 +25,7 @@ public class SnaplookOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return isActive ? R.drawable.ic_snaplook_pressed : R.drawable.ic_snaplook_normal;
+        return ModIconHelper.getModIcon(ModIds.SNAPLOOK);
     }
 
     @Override
@@ -90,7 +90,8 @@ public class SnaplookOverlay extends BaseOverlayButton {
             ImageButton btn = (ImageButton) overlayView;
             float userOpacity = getButtonOpacity();
             btn.setAlpha(userOpacity);
-            btn.setImageResource(active ? R.drawable.ic_snaplook_pressed : R.drawable.ic_snaplook_normal);
+            btn.setImageResource(ModIconHelper.getModIcon(ModIds.SNAPLOOK));
+            btn.setAlpha(active ? 1f : getButtonOpacity());
         }
     }
 

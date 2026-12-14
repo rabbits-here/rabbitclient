@@ -70,7 +70,7 @@ public class GyroOverlay extends BaseOverlayButton implements SensorEventListene
 
     @Override
     protected int getIconResource() {
-        return isActive ? R.drawable.ic_gyro_pressed : R.drawable.ic_gyro_normal;
+        return ModIconHelper.getModIcon(ModIds.GYRO);
     }
 
     @Override
@@ -180,7 +180,8 @@ public class GyroOverlay extends BaseOverlayButton implements SensorEventListene
             ImageButton btn = (ImageButton) overlayView;
             float userOpacity = getButtonOpacity();
             btn.setAlpha(userOpacity);
-            btn.setImageResource(active ? R.drawable.ic_gyro_pressed : R.drawable.ic_gyro_normal);
+            btn.setImageResource(ModIconHelper.getModIcon(ModIds.GYRO));
+            btn.setAlpha(active ? 1f : getButtonOpacity());
         }
     }
 

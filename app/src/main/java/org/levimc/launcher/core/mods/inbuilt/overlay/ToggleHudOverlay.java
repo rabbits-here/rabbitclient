@@ -21,7 +21,7 @@ public class ToggleHudOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return isActive ? R.drawable.ic_toggle_hud_pressed : R.drawable.ic_toggle_hud_normal;
+        return ModIconHelper.getModIcon(ModIds.TOGGLE_HUD);
     }
 
     @Override
@@ -47,10 +47,8 @@ public class ToggleHudOverlay extends BaseOverlayButton {
     private void updateButtonState() {
         if (overlayView instanceof ImageButton) {
             ImageButton btn = (ImageButton) overlayView;
-            btn.setAlpha(getButtonOpacity());
-            btn.setImageResource(isActive
-                    ? R.drawable.ic_toggle_hud_pressed
-                    : R.drawable.ic_toggle_hud_normal);
+            btn.setAlpha(isActive ? 1f : getButtonOpacity());
+            btn.setImageResource(ModIconHelper.getModIcon(ModIds.TOGGLE_HUD));
         }
     }
 }

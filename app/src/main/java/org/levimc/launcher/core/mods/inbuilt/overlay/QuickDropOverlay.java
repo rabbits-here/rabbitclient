@@ -36,7 +36,7 @@ public class QuickDropOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return R.drawable.ic_quick_drop;
+        return ModIconHelper.getModIcon(ModIds.QUICK_DROP);
     }
 
     @Override
@@ -71,8 +71,8 @@ public class QuickDropOverlay extends BaseOverlayButton {
 
     private void setPressedIcon(boolean pressed) {
         if (overlayView instanceof ImageButton) {
-            ((ImageButton) overlayView).setImageResource(
-                    pressed ? R.drawable.ic_quick_drop_pressed : R.drawable.ic_quick_drop);
+            ((ImageButton) overlayView).setImageResource(ModIconHelper.getModIcon(ModIds.QUICK_DROP));
+            overlayView.setAlpha(pressed ? 0.7f : getButtonOpacity());
         }
     }
 }
