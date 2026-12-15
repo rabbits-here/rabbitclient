@@ -1109,7 +1109,7 @@
     <string name="changelog_title">What’s new</string>
     <string name="changelog_version">Rabbit Client %1$s</string>
     <string name="changelog_continue">Continue</string>
-    <string name="news_title">Launcher news</string>
+    <string name="news_title">Rabbit Client news</string>
     <string name="news_subtitle">Updates, announcements, and important notices from the Rabbit Client team.</string>
     <string name="news_enable_notifications">Enable notifications</string>
     <string name="news_refresh">Refresh news</string>
@@ -1118,8 +1118,8 @@
     <string name="news_important">Important</string>
     <string name="news_refreshed">News updated</string>
     <string name="news_refresh_failed">Could not refresh. Showing saved news.</string>
-    <string name="news_unread_description">Launcher news, %1$d unread</string>
-    <string name="news_notification_channel">Launcher news</string>
+    <string name="news_unread_description">Rabbit Client news, %1$d unread</string>
+    <string name="news_notification_channel">Rabbit Client news</string>
     <string name="news_notification_channel_description">New Rabbit Client announcements and important notices</string>
     <string name="mod_config_category_slots">Slots</string>
     <string name="mod_config_category_appearance">Appearance</string>

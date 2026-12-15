@@ -30,9 +30,9 @@ public final class NewsRepository {
         void onResult(NewsFeed feed, Throwable error);
     }
 
-    public static final String REMOTE_URL = "https://raw.githubusercontent.com/LiteLDev/LeviLauncher-Android/main/resources/launcher/news.json";
+    public static final String REMOTE_URL = "https://raw.githubusercontent.com/rabbits-here/rabbitclient/main/resources/launcher/news.json";
     private static final String ASSET_PATH = "launcher/news.json";
-    private static final String CACHE_FILE = "launcher_news.json";
+    private static final String CACHE_FILE = "rabbit_news.json";
     private static final String PREFS = "launcher_news_repository";
     private static final String KEY_LAST_REFRESH = "last_refresh";
     private static final long REFRESH_INTERVAL_MS = 5L * 60L * 1000L;
