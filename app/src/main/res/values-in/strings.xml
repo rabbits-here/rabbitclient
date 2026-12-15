@@ -1051,7 +1051,7 @@
     <string name="changelog_title">Yang baru</string>
     <string name="changelog_version">Rabbit Client %1$s</string>
     <string name="changelog_continue">Lanjutkan</string>
-    <string name="news_title">Berita launcher</string>
+    <string name="news_title">Rabbit Client news</string>
     <string name="news_subtitle">Pembaruan, pengumuman, dan pemberitahuan penting dari tim Rabbit Client.</string>
     <string name="news_enable_notifications">Aktifkan notifikasi</string>
     <string name="news_refresh">Segarkan berita</string>
@@ -1060,8 +1060,8 @@
     <string name="news_important">Penting</string>
     <string name="news_refreshed">Berita diperbarui</string>
     <string name="news_refresh_failed">Tidak dapat menyegarkan. Menampilkan berita yang tersimpan.</string>
-    <string name="news_unread_description">Berita launcher, %1$d belum dibaca</string>
-    <string name="news_notification_channel">Berita launcher</string>
+    <string name="news_unread_description">Rabbit Client news, %1$d belum dibaca</string>
+    <string name="news_notification_channel">Rabbit Client news</string>
     <string name="news_notification_channel_description">Pengumuman dan pemberitahuan penting baru dari Rabbit Client</string>
     <string name="mod_config_category_slots">Slot</string>
     <string name="mod_config_category_appearance">Tampilan</string>

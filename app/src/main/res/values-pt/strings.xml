@@ -1051,7 +1051,7 @@
     <string name="changelog_title">Novidades</string>
     <string name="changelog_version">Rabbit Client %1$s</string>
     <string name="changelog_continue">Continuar</string>
-    <string name="news_title">Notícias do launcher</string>
+    <string name="news_title">Rabbit Client news</string>
     <string name="news_subtitle">Atualizações, anúncios e avisos importantes da equipe do Rabbit Client.</string>
     <string name="news_enable_notifications">Ativar notificações</string>
     <string name="news_refresh">Atualizar notícias</string>
@@ -1060,8 +1060,8 @@
     <string name="news_important">Importante</string>
     <string name="news_refreshed">Notícias atualizadas</string>
     <string name="news_refresh_failed">Não foi possível atualizar. Exibindo as notícias salvas.</string>
-    <string name="news_unread_description">Notícias do launcher, %1$d não lidas</string>
-    <string name="news_notification_channel">Notícias do launcher</string>
+    <string name="news_unread_description">Rabbit Client news, %1$d não lidas</string>
+    <string name="news_notification_channel">Rabbit Client news</string>
     <string name="news_notification_channel_description">Novos anúncios e avisos importantes do Rabbit Client</string>
     <string name="mod_config_category_slots">Slots</string>
     <string name="mod_config_category_appearance">Aparência</string>

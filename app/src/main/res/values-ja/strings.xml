@@ -1051,7 +1051,7 @@
     <string name="changelog_title">新機能</string>
     <string name="changelog_version">Rabbit Client %1$s</string>
     <string name="changelog_continue">続行</string>
-    <string name="news_title">ランチャーニュース</string>
+    <string name="news_title">Rabbit Client news</string>
     <string name="news_subtitle">Rabbit Client チームからの更新、告知、重要なお知らせです。</string>
     <string name="news_enable_notifications">通知を有効にする</string>
     <string name="news_refresh">ニュースを更新</string>
@@ -1060,8 +1060,8 @@
     <string name="news_important">重要</string>
     <string name="news_refreshed">ニュースを更新しました</string>
     <string name="news_refresh_failed">更新できませんでした。保存済みのニュースを表示します。</string>
-    <string name="news_unread_description">ランチャーニュース、未読 %1$d 件</string>
-    <string name="news_notification_channel">ランチャーニュース</string>
+    <string name="news_unread_description">Rabbit Client news、未読 %1$d 件</string>
+    <string name="news_notification_channel">Rabbit Client news</string>
     <string name="news_notification_channel_description">Rabbit Client の新しい告知と重要なお知らせ</string>
     <string name="mod_config_category_slots">スロット</string>
     <string name="mod_config_category_appearance">外観</string>

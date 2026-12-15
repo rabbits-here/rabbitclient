@@ -1051,7 +1051,7 @@
     <string name="changelog_title">Novedades</string>
     <string name="changelog_version">Rabbit Client %1$s</string>
     <string name="changelog_continue">Continuar</string>
-    <string name="news_title">Noticias del lanzador</string>
+    <string name="news_title">Rabbit Client news</string>
     <string name="news_subtitle">Actualizaciones, anuncios y avisos importantes del equipo de Rabbit Client.</string>
     <string name="news_enable_notifications">Activar notificaciones</string>
     <string name="news_refresh">Actualizar noticias</string>
@@ -1060,8 +1060,8 @@
     <string name="news_important">Importante</string>
     <string name="news_refreshed">Noticias actualizadas</string>
     <string name="news_refresh_failed">No se pudo actualizar. Se muestran las noticias guardadas.</string>
-    <string name="news_unread_description">Noticias del lanzador, %1$d sin leer</string>
-    <string name="news_notification_channel">Noticias del lanzador</string>
+    <string name="news_unread_description">Rabbit Client news, %1$d sin leer</string>
+    <string name="news_notification_channel">Rabbit Client news</string>
     <string name="news_notification_channel_description">Nuevos anuncios y avisos importantes de Rabbit Client</string>
     <string name="mod_config_category_slots">Ranuras</string>
     <string name="mod_config_category_appearance">Apariencia</string>
