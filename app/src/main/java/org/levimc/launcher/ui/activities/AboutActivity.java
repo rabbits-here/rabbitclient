@@ -18,10 +18,10 @@ public class AboutActivity extends BaseActivity {
 
     private static final String URL_AFDIAN = "https://afdian.com/a/DreamGuXiang";
     private static final String URL_PATREON = "https://www.patreon.com/c/DreamGuXiang";
-    private static final String URL_REPO = "https://github.com/khargosh-area/rabbitv2";
-    private static final String URL_ORG = "https://github.com/khargosh-area";
-    private static final String URL_ISSUES = "https://github.com/khargosh-area/rabbitv2/issues";
-    private static final String URL_LICENSE = "https://github.com/khargosh-area/rabbitv2/blob/HEAD/LICENSE";
+    private static final String URL_REPO = "https://github.com/rabbits-here/rabbitclient";
+    private static final String URL_ORG = "https://github.com/rabbits-here";
+    private static final String URL_ISSUES = "https://github.com/rabbits-here/rabbitclient/issues";
+    private static final String URL_LICENSE = "https://github.com/rabbits-here/rabbitclient/blob/HEAD/LICENSE";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

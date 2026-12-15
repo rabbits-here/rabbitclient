@@ -75,7 +75,7 @@
     <string name="pkg_err_invalid_github_proxy">Geçerli bir HTTP(S) URL\'si girin</string>
     <string name="pkg_err_write_file">Dosya yazılamadı</string>
     <string name="pkg_err_index_timeout">Mod kataloğu zamanında yanıt vermedi</string>
-    <string name="pkg_err_index_unavailable">Mod kataloğuna (levimc.org) ulaşılamıyor</string>
+    <string name="pkg_err_index_unavailable">Mod kataloğuna ulaşılamıyor</string>
     <string name="pkg_err_package_not_found">Paket mod kataloğunda bulunamadı</string>
     <string name="pkg_err_fetch_ll_db">LeviLamina sürüm veritabanı alınamadı</string>
     <string name="pkg_err_invalid_version_format">Geçersiz oyun sürümü biçimi</string>

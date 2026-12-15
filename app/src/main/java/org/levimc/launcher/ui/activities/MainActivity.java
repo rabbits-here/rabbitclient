@@ -135,7 +135,7 @@ import okhttp3.OkHttpClient;
         setupNavBar();
         setupManagersAndHandlers();
         if (!isInstanceShortcutIntent()) {
-            new GithubReleaseUpdater(this, "khargosh-area", "rabbitv2", permissionResultLauncher).checkUpdateOnLaunch();
+            new GithubReleaseUpdater(this, "rabbits-here", "rabbitclient", permissionResultLauncher).checkUpdateOnLaunch();
         }
         showEulaIfNeeded();
         setupOnBackPressedCallback();
