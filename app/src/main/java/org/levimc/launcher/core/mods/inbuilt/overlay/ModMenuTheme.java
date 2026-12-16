@@ -217,8 +217,8 @@ final class ModMenuTheme {
                 fill, shape(Color.WHITE, radiusDp, false));
     }
 
-    RippleDrawable navTouch(boolean selected, float radiusDp) {
-        if (!selected) return touch(Color.TRANSPARENT, radiusDp, false);
+    RippleDrawable navTouch(boolean isSelected, float radiusDp) {
+        if (!isSelected) return touch(Color.TRANSPARENT, radiusDp, false);
         int fill = mix(selected, accent, dark ? 0.32f : 0.24f);
         GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{fill, mix(fill, surface, 0.40f)});
