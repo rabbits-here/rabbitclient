@@ -54,6 +54,7 @@ final class ModMenuTheme {
     final int text;
     final int secondary;
     final int onSelected;
+    final int onAccent;
     final int outline;
     final int radius;
     final int corner;
@@ -80,6 +81,7 @@ final class ModMenuTheme {
         primary = readable(seed, Color.WHITE, 4.5, Color.BLACK);
         accent = readable(seed, raised, 3.0, dark ? Color.WHITE : Color.BLACK);
         onSelected = luminance(selected) > 0.4 ? 0xFF1B1622 : text;
+        onAccent = luminance(accent) > 0.42 ? 0xFF15121C : Color.WHITE;
         radius = prefs.radius();
         corner = prefs.elementRadius();
     }
@@ -158,20 +160,72 @@ final class ModMenuTheme {
     GradientDrawable panel(int opacity) {
         int alpha = Math.round(Math.max(0, Math.min(100, opacity)) * 2.55f);
         if (!rainbow) {
-            int top = mix(surface, Color.WHITE, dark ? 0.10f : 0.45f) & 0xFFFFFF | alpha << 24;
-            int bottom = (surface & 0xFFFFFF) | alpha << 24;
+            int top = mix(mix(surface, accent, 0.24f), Color.WHITE, dark ? 0.07f : 0.35f) & 0xFFFFFF | alpha << 24;
+            int mid = mix(surface, accent, 0.09f) & 0xFFFFFF | alpha << 24;
+            int bottom = mix(surface, accent, 0.03f) & 0xFFFFFF | alpha << 24;
             GradientDrawable glass = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, mid, bottom});
             glass.setCornerRadius(dp(radius));
-            glass.setStroke(dp(1), outline);
+            glass.setStroke(dp(1.2f), mix(outline, accent, 0.55f));
             return glass;
         }
         int[] colors = {0xFFCE1553, 0xFFD68C2C, 0xFFA8BB2B, 0xFF219F72, 0xFF197CAD, 0xFF4D41C8};
         for (int i = 0; i < colors.length; i++) colors[i] = colors[i] & 0xFFFFFF | alpha << 24;
         GradientDrawable drawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
         drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1.2f), mix(outline, accent, 0.55f));
+        return drawable;
+    }
+
+    GradientDrawable sidebarPanel(int opacity) {
+        int alpha = Math.round(Math.max(0, Math.min(100, opacity)) * 2.55f);
+        if (!rainbow) {
+            int top = mix(sidebar, accent, 0.20f) & 0xFFFFFF | alpha << 24;
+            int bottom = mix(sidebar, Color.BLACK, dark ? 0.16f : 0.04f) & 0xFFFFFF | alpha << 24;
+            return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+        }
+        int[] colors = {0xFF6E1F44, 0xFF7A4A22, 0xFF5C6620, 0xFF1B6148, 0xFF1A4A66, 0xFF322C78};
+        for (int i = 0; i < colors.length; i++) colors[i] = colors[i] & 0xFFFFFF | alpha << 24;
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
+    }
+
+    GradientDrawable brandPanel() {
+        int[] colors = rainbow
+                ? new int[]{0xFFCE1553, 0xFF4D41C8}
+                : new int[]{mix(raised, accent, 0.34f), mix(raised, accent, 0.10f)};
+        GradientDrawable drawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        drawable.setCornerRadius(dp(13));
+        drawable.setStroke(dp(1), mix(outline, accent, 0.45f));
+        return drawable;
+    }
+
+    GradientDrawable row() {
+        int top = mix(raised, Color.WHITE, dark ? 0.05f : 0.22f);
+        GradientDrawable drawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, raised});
+        drawable.setCornerRadius(dp(corner));
         drawable.setStroke(dp(1), outline);
         return drawable;
+    }
+
+    RippleDrawable cardTouch(boolean enabled, float radiusDp) {
+        int base = enabled ? mix(raised, accent, dark ? 0.20f : 0.12f) : raised;
+        int top = mix(base, Color.WHITE, dark ? 0.05f : 0.24f);
+        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{top, base});
+        fill.setCornerRadius(dp(radiusDp));
+        fill.setStroke(dp(enabled ? 1.3f : 1f), enabled ? mix(outline, accent, 0.65f) : outline);
+        return new RippleDrawable(ColorStateList.valueOf(dark ? 0x1FFFFFFF : 0x15000000),
+                fill, shape(Color.WHITE, radiusDp, false));
+    }
+
+    RippleDrawable navTouch(boolean selected, float radiusDp) {
+        if (!selected) return touch(Color.TRANSPARENT, radiusDp, false);
+        int fill = mix(selected, accent, dark ? 0.32f : 0.24f);
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{fill, mix(fill, surface, 0.40f)});
+        background.setCornerRadius(dp(radiusDp));
+        background.setStroke(dp(1), mix(outline, accent, 0.60f));
+        return new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x18000000),
+                background, shape(Color.WHITE, radiusDp, false));
     }
 
     RippleDrawable touch(int color, float radiusDp, boolean border) {
@@ -239,7 +293,7 @@ final class ModMenuTheme {
         GradientDrawable thumb = shape(dark ? 0xFFE1E1E7 : 0xFF555563, 8, false);
         thumb.setSize(dp(16), dp(16));
         view.setThumb(thumb);
-        view.setThumbOffset(dp(8));
+        view.setThumbOffset(0);
         view.setSplitTrack(false);
         view.setMinHeight(dp(36));
         view.setMinimumHeight(dp(36));

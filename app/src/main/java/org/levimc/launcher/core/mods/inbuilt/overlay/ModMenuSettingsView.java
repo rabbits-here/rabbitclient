@@ -71,8 +71,8 @@ final class ModMenuSettingsView {
         prefs.put("settings_page", index);
         for (int i = 0; i < pages.size(); i++) {
             pages.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
-            tabs.get(i).setTextColor(i == index ? theme.text : theme.secondary);
-            tabs.get(i).setBackground(theme.touch(i == index ? theme.selected : Color.TRANSPARENT, 6, false));
+            tabs.get(i).setTextColor(i == index ? theme.onAccent : theme.secondary);
+            tabs.get(i).setBackground(theme.touch(i == index ? theme.accent : Color.TRANSPARENT, 999, false));
             tabs.get(i).setSelected(i == index);
         }
     }
@@ -186,9 +186,9 @@ final class ModMenuSettingsView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(theme.dp(10), theme.dp(7), theme.dp(9), theme.dp(7));
         row.setMinimumHeight(theme.dp(48));
-        row.setBackground(theme.shape(theme.raised, theme.corner, true));
+        row.setBackground(theme.row());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(0, theme.dp(3), 0, theme.dp(3));
+        params.setMargins(0, theme.dp(4), 0, theme.dp(4));
         page.addView(row, params);
         row.addView(labels(title, description), new LinearLayout.LayoutParams(0, -2, 1));
         return row;

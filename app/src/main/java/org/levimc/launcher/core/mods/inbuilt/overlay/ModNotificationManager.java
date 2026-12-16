@@ -100,7 +100,7 @@ public class ModNotificationManager {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(theme.dp(10), theme.dp(8), theme.dp(10), theme.dp(8));
-        card.setBackground(theme.shape(theme.raised, Math.min(10, theme.radius), true));
+        card.setBackground(theme.row());
         card.setElevation(theme.dp(6));
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);

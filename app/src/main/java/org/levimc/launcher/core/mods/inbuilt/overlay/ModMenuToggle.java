@@ -49,31 +49,39 @@ public final class ModMenuToggle extends CompoundButton {
 
     @Override protected void onDraw(Canvas canvas) {
         if (palette == null) return;
-        float size = dp(20);
-        float left = (getWidth() - size) / 2f;
-        float top = (getHeight() - size) / 2f;
-        track.set(left, top, left + size, top + size);
-        float centerX = left + size / 2f;
-        float centerY = top + size / 2f;
-        float stroke = dp(1.5f);
+        float trackWidth = dp(36);
+        float trackHeight = dp(20);
+        float left = (getWidth() - trackWidth) / 2f;
+        float top = (getHeight() - trackHeight) / 2f;
+        track.set(left, top, left + trackWidth, top + trackHeight);
+        float radius = trackHeight / 2f;
         int alpha = isEnabled() ? 255 : 130;
-        int offRing = palette.dark ? 0xFF7C7090 : 0xFF9C90B4;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(stroke);
-        paint.setColor(ModMenuTheme.mix(offRing, palette.accent, position));
+        int trackOff = palette.dark ? 0xFF3A3346 : 0xFFD7CDE4;
+        int trackColor = ModMenuTheme.mix(trackOff, palette.accent, position);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(trackColor);
         paint.setAlpha(alpha);
-        canvas.drawCircle(centerX, centerY, size / 2f - stroke / 2f, paint);
-        if (position > 0.01f) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(palette.accent);
-            paint.setAlpha(Math.round(alpha * position));
-            canvas.drawCircle(centerX, centerY, dp(5f) * position, paint);
-        }
+        canvas.drawRoundRect(track, radius, radius, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1));
+        paint.setColor(ModMenuTheme.mix(palette.outline, palette.accent, position));
+        paint.setAlpha(alpha);
+        canvas.drawRoundRect(track, radius, radius, paint);
+        float knobRadius = radius - dp(3);
+        float knobStart = left + radius;
+        float knobEnd = left + trackWidth - radius;
+        float knobX = knobStart + (knobEnd - knobStart) * position;
+        float knobY = top + trackHeight / 2f;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(ModMenuTheme.mix(palette.dark ? 0xFFB9AECB : 0xFF9A8FB0, Color.WHITE, position));
+        paint.setAlpha(alpha);
+        canvas.drawCircle(knobX, knobY, knobRadius, paint);
         if (isFocused()) {
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
+            paint.setStrokeWidth(dp(1.2f));
             paint.setColor(palette.accent);
-            canvas.drawCircle(centerX, centerY, size / 2f + dp(3), paint);
+            paint.setAlpha(alpha);
+            canvas.drawRoundRect(track.left - dp(2), track.top - dp(2), track.right + dp(2), track.bottom + dp(2), radius + dp(2), radius + dp(2), paint);
         }
         paint.setAlpha(255);
     }

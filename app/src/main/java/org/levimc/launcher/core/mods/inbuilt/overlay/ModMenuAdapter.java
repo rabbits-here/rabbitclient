@@ -177,7 +177,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         if (item.isGroup()) {
             GroupViewHolder group = (GroupViewHolder) holder;
             group.title.setText(item.groupName);
-            group.title.setTextColor(theme.secondary);
+            group.title.setTextColor(theme.accent);
             group.title.setTextSize(11 * ModMenuTheme.textRatio(group.title.getContext()));
             return;
         }
@@ -280,7 +280,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         holder.itemView.setAlpha(1f);
         holder.icon.setAlpha(1f);
         holder.name.setTextColor(theme.text);
-        holder.itemView.setBackground(theme.touch(theme.raised, new ModMenuPreferences(holder.itemView.getContext()).elementRadius(), true));
+        holder.itemView.setBackground(theme.cardTouch(enabled, new ModMenuPreferences(holder.itemView.getContext()).elementRadius()));
         holder.itemView.setStateListAnimator(null);
         holder.itemView.setSelected(enabled);
     }

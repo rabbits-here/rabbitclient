@@ -63,9 +63,9 @@ public class ModConfigView {
             LinearLayout card = new LinearLayout(context);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(theme.dp(10), theme.dp(7), theme.dp(10), theme.dp(7));
-            card.setBackground(theme.shape(theme.raised, theme.corner, true));
+            card.setBackground(theme.row());
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.setMargins(0, theme.dp(3), 0, theme.dp(3));
+            params.setMargins(0, theme.dp(4), 0, theme.dp(4));
             content.addView(card, params);
             rows.put(cfg.key, card);
             TextView title = theme.label(cfg.displayName, 11, true);

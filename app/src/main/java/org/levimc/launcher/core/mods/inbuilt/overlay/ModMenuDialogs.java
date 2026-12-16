@@ -78,10 +78,11 @@ final class ModMenuDialogs {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(theme.dp(9), theme.dp(7), theme.dp(9), theme.dp(7));
             row.setMinHeight(theme.dp(40));
-            row.setBackground(theme.touch(i == selected ? theme.selected : Color.TRANSPARENT, 6, false));
+            row.setTextColor(i == selected ? theme.onAccent : theme.text);
+            row.setBackground(theme.touch(i == selected ? theme.accent : Color.TRANSPARENT, 999, false));
             if (i == selected) {
                 row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_modmenu_check, 0);
-                row.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(theme.secondary));
+                row.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(theme.onAccent));
             }
             boolean available = enabled == null || i >= enabled.length || enabled[i];
             row.setEnabled(available);
@@ -273,7 +274,7 @@ final class ModMenuDialogs {
         PopupRoot root = new PopupRoot(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(theme.dp(12), theme.dp(8), theme.dp(12), theme.dp(10));
-        root.setBackground(theme.shape(theme.raised, theme.corner, true));
+        root.setBackground(theme.row());
         root.setElevation(theme.dp(16));
         root.setFocusableInTouchMode(true);
         root.setClickable(true);
