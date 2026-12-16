@@ -18,7 +18,6 @@ public final class ModIds {
     public static final String FOV_CHANGER = "fov_changer";
     public static final String STOPWATCH = "stopwatch";
     public static final String SNAPLOOK = "snaplook";
-    public static final String VIRTUAL_CURSOR = "virtual_cursor";
     public static final String GYRO = "gyro";
     public static final String POJAV_CONTROLS = "pojav_controls";
     public static final String MORE_BUTTONS = "more_buttons";

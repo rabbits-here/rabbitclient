@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">Menampilkan jumlah klik per detik</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Tahan untuk melihat ke belakang dengan cepat (orang ketiga depan)</string>
-    <string name="inbuilt_mod_virtual_cursor">Kursor Virtual</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">Gunakan trackpad virtual untuk mengontrol mouse</string>
-    <string name="virtual_cursor_enabled">Kursor diaktifkan</string>
-    <string name="virtual_cursor_disabled">Kursor dinonaktifkan</string>
-    <string name="cursor_sensitivity_label">Sensitivitas Kursor:</string>
     <string name="inbuilt_mod_gyro">Giroskop</string>
     <string name="inbuilt_mod_gyro_desc">Gunakan giroskop perangkat untuk mengontrol rotasi kamera</string>
     <string name="inbuilt_mod_pojav_controls">Kontrol Pojav</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">Ukuran Tombol Overlay (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Opasitas Overlay (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Tampilkan di Mana Saja</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">Sensitivitas Kursor (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">Level Zoom (%)</string>
     <string name="mod_config_auto_sprint_keybind">Keybind Sprint Otomatis</string>
     <string name="mod_config_zoom_keybind">Keybind Zoom</string>

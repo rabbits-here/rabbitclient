@@ -402,11 +402,6 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
             return true
         }
 
-        if (org.levimc.launcher.core.mods.inbuilt.overlay.VirtualCursorMod.isActive()) {
-            org.levimc.launcher.core.mods.inbuilt.overlay.VirtualCursorMod.processTouchEvent(event, this)
-            return true
-        }
-
         if (PojavControls.ownsTouchInput()) {
             return super.dispatchTouchEvent(event)
         }

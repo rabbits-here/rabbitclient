@@ -703,11 +703,6 @@
     <string name="inbuilt_mod_cps_display_desc">Shows clicks per second</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Hold to quickly look behind you (third person front)</string>
-    <string name="inbuilt_mod_virtual_cursor">Virtual Cursor</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">Use a virtual trackpad to control the mouse</string>
-    <string name="virtual_cursor_enabled">Cursor enabled</string>
-    <string name="virtual_cursor_disabled">Cursor disabled</string>
-    <string name="cursor_sensitivity_label">Cursor Sensitivity:</string>
     <string name="inbuilt_mod_gyro">Gyro</string>
     <string name="inbuilt_mod_gyro_desc">Use device gyroscope to control camera rotation</string>
     <string name="inbuilt_mod_pojav_controls">Pojav Controls</string>
@@ -817,7 +812,6 @@
     <string name="mod_config_overlay_button_size_dp">Overlay Button Size (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Overlay Opacity (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Show Everywhere</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">Cursor Sensitivity (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">Zoom Level (%)</string>
     <string name="mod_config_auto_sprint_keybind">Auto Sprint Keybind</string>
     <string name="mod_config_zoom_keybind">Zoom Keybind</string>

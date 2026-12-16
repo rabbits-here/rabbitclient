@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">Affiche les clics par seconde</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Maintenez pour regarder derrière (3ème personne de face)</string>
-    <string name="inbuilt_mod_virtual_cursor">Curseur virtuel</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">Utiliser un pavé tactile virtuel</string>
-    <string name="virtual_cursor_enabled">Curseur activé</string>
-    <string name="virtual_cursor_disabled">Curseur désactivé</string>
-    <string name="cursor_sensitivity_label">Sensibilité du curseur :</string>
     <string name="inbuilt_mod_gyro">Gyroscope</string>
     <string name="inbuilt_mod_gyro_desc">Utilise le gyroscope de l\'appareil pour contrôler la rotation de la caméra</string>
     <string name="inbuilt_mod_pojav_controls">Contrôles Pojav</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">Taille du bouton de superposition (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Opacité de la superposition (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Afficher partout</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">Sensibilité du curseur (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">Niveau de zoom (%)</string>
     <string name="mod_config_auto_sprint_keybind">Touche de sprint automatique</string>
     <string name="mod_config_zoom_keybind">Touche de zoom</string>

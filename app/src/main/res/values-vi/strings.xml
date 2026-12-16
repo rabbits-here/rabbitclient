@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">Hiển thị số lần nhấp chuột mỗi giây</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Giữ nút để nhanh chóng nhìn ra phía sau. (third person front)</string>
-    <string name="inbuilt_mod_virtual_cursor">Con trỏ ảo</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">Sử dụng virtual trackpad để điều khiển chuột.</string>
-    <string name="virtual_cursor_enabled">Con trỏ đã được bật</string>
-    <string name="virtual_cursor_disabled">Con trỏ chuột đã tắt</string>
-    <string name="cursor_sensitivity_label">Độ nhạy của con trỏ:</string>
     <string name="inbuilt_mod_gyro">Con quay hồi chuyển</string>
     <string name="inbuilt_mod_gyro_desc">Dùng con quay hồi chuyển của thiết bị để điều khiển xoay camera</string>
     <string name="inbuilt_mod_pojav_controls">Điều khiển Pojav</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">Kích thước nút overlay (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Độ mờ overlay (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Hiển thị mọi nơi</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">Độ nhạy con trỏ (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">Mức thu phóng (%)</string>
     <string name="mod_config_auto_sprint_keybind">Phím tự động chạy</string>
     <string name="mod_config_zoom_keybind">Phím thu phóng</string>

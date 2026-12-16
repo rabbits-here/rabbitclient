@@ -4,8 +4,8 @@ import org.levimc.launcher.R;
 import org.levimc.launcher.core.mods.inbuilt.model.ModIds;
 
 /**
- * Icons of the built-in modules. Every icon is a Rabbit Client original: a rounded badge in the
- * module's family colour with a white glyph (see tools/gen_module_icons.py).
+ * Icons of the built-in modules. Every icon is a Rabbit Client original: a dark rounded tile with
+ * a purple neon frame and a neon glyph (see tools/gen_module_icons.py).
  */
 public class ModIconHelper {
     public static int getModIcon(String modId) {
@@ -27,7 +27,6 @@ public class ModIconHelper {
             case ModIds.FOV_CHANGER -> R.drawable.ic_rc_fov;
             case ModIds.STOPWATCH -> R.drawable.ic_rc_stopwatch;
             case ModIds.SNAPLOOK -> R.drawable.ic_rc_snaplook;
-            case ModIds.VIRTUAL_CURSOR -> R.drawable.ic_rc_cursor;
             case ModIds.GYRO -> R.drawable.ic_rc_gyro;
             case ModIds.POJAV_CONTROLS -> R.drawable.ic_rc_controls;
             case ModIds.MORE_BUTTONS -> R.drawable.ic_rc_more_buttons;

@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">显示每秒点击次数</string>
     <string name="inbuilt_mod_snaplook">快速回头</string>
     <string name="inbuilt_mod_snaplook_desc">按住快速查看身后（第三人称正面视角）</string>
-    <string name="inbuilt_mod_virtual_cursor">虚拟光标</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">使用虚拟触控板控制鼠标</string>
-    <string name="virtual_cursor_enabled">光标已启用</string>
-    <string name="virtual_cursor_disabled">光标已禁用</string>
-    <string name="cursor_sensitivity_label">光标灵敏度：</string>
     <string name="inbuilt_mod_gyro">陀螺仪</string>
     <string name="inbuilt_mod_gyro_desc">使用设备陀螺仪控制摄像机旋转</string>
     <string name="inbuilt_mod_pojav_controls">Pojav 控制</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">悬浮按钮大小（dp）</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">悬浮窗透明度（%）</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">始终显示</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">光标灵敏度（%）</string>
     <string name="mod_config_zoom_level_percent" formatted="false">缩放级别（%）</string>
     <string name="mod_config_auto_sprint_keybind">自动疾跑按键绑定</string>
     <string name="mod_config_zoom_keybind">缩放按键绑定</string>

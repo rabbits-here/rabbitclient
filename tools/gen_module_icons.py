@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""Generate the Rabbit Client module icon set: a rounded badge with a white glyph."""
+"""Generate the Rabbit Client module icon set: a dark tile with a purple neon frame and glyph."""
 import os, re, subprocess
 
 OUT = "app/src/main/res/drawable"
 BASE = "https://raw.githubusercontent.com/google/material-design-icons/master/symbols/web/{n}/materialsymbolsrounded/{n}_24px.svg"
 
-BADGE = "M9,2 L15,2 A7,7 0 0 1 22,9 L22,15 A7,7 0 0 1 15,22 L9,22 A7,7 0 0 1 2,15 L2,9 A7,7 0 0 1 9,2 Z"
+TILE = "M6.5,1.5 H17.5 A5,5 0 0 1 22.5,6.5 V17.5 A5,5 0 0 1 17.5,22.5 H6.5 A5,5 0 0 1 1.5,17.5 V6.5 A5,5 0 0 1 6.5,1.5 Z"
+STRIPE_A = "M2.5,14.5 L14.5,2.5 H17.5 L2.5,17.5 Z"
+STRIPE_B = "M6.5,21.5 L21.5,6.5 V9.5 L9.5,21.5 Z"
 
-LILAC = "#7C5CFF"
-TEAL = "#0FA3A3"
-AMBER = "#E39A16"
-PINK = "#E85C8A"
+# Neon glyph colours on the dark purple tile.
+LILAC = "#D8B4FE"
+TEAL = "#7DF3E1"
+AMBER = "#FFD166"
+PINK = "#FF9EDB"
+CHICK = "#FFC83D"
 
 ICONS = [
     ("quick_drop", "south", LILAC),
     ("camera", "photo_camera", LILAC),
     ("hud", "visibility", LILAC),
     ("sprint", "bolt", LILAC),
-    ("chick", "flutter_dash", LILAC),
+    ("chick", "flutter_dash", CHICK),
     ("zoom", "zoom_in", AMBER),
     ("fps", "speed", TEAL),
     ("cps", "ads_click", TEAL),
@@ -30,12 +34,11 @@ ICONS = [
     ("fov", "zoom_out_map", AMBER),
     ("stopwatch", "timer", AMBER),
     ("snaplook", "undo", LILAC),
-    ("cursor", "near_me", LILAC),
-    ("gyro", "screen_rotation", AMBER),
+    ("gyro", "screen_rotation", LILAC),
     ("controls", "sports_esports", LILAC),
     ("more_buttons", "widgets", LILAC),
     ("hotbar", "grid_view", LILAC),
-    ("compass", "explore", TEAL),
+    ("compass", "explore", LILAC),
     ("bell", "notifications", PINK),
     ("gallery", "photo_library", PINK),
     ("palette", "palette", PINK),
@@ -80,14 +83,27 @@ def build(icon, symbol, color):
         '    android:viewportWidth="24"',
         '    android:viewportHeight="24">',
         '    <path',
-        '        android:fillColor="%s"' % color,
-        '        android:pathData="%s" />' % BADGE,
-        '    <group android:translateY="960" android:scaleX="0.86" android:scaleY="0.86"',
+        '        android:fillColor="#1B0E3A"',
+        '        android:strokeColor="#338B5CF6"',
+        '        android:strokeWidth="3"',
+        '        android:pathData="%s" />' % TILE,
+        '    <path',
+        '        android:fillColor="#33C084FC"',
+        '        android:pathData="%s" />' % STRIPE_A,
+        '    <path',
+        '        android:fillColor="#33C084FC"',
+        '        android:pathData="%s" />' % STRIPE_B,
+        '    <path',
+        '        android:fillColor="#00000000"',
+        '        android:strokeColor="#B57BFF"',
+        '        android:strokeWidth="1.3"',
+        '        android:pathData="%s" />' % TILE,
+        '    <group android:translateY="960" android:scaleX="0.8" android:scaleY="0.8"',
         '        android:pivotX="480" android:pivotY="480">',
     ]
     for d, rule in glyphs:
         lines.append('        <path')
-        lines.append('            android:fillColor="#FFFFFF"')
+        lines.append('            android:fillColor="%s"' % color)
         if rule:
             lines.append('            android:fillType="%s"' % ("evenOdd" if rule == "evenodd" else "nonZero"))
         lines.append('            android:pathData="%s" />' % d)

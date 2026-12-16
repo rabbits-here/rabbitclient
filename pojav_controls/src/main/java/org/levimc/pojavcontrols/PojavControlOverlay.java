@@ -95,6 +95,11 @@ final class PojavControlOverlay extends ViewGroup {
         editMode = editing;
         if (editing) {
             controlsVisible = true;
+            // The HUD layer can sit above this overlay. Come to the front and let touches on
+            // empty space fall through, so the buttons can be dragged in HUD editor mode.
+            bringToFront();
+            setClickable(false);
+            runtimeSurface.setClickable(false);
             for (DrawerRuntime drawer : drawers) drawer.open = true;
             for (RuntimeButton button : buttons) button.setEditMode(true);
             for (RuntimeJoystick joystick : joysticks) joystick.setEditMode(true);
@@ -102,6 +107,8 @@ final class PojavControlOverlay extends ViewGroup {
             requestLayout();
             invalidate();
         } else {
+            setClickable(true);
+            runtimeSurface.setClickable(true);
             persistEdit();
             reloadProfile();
         }
@@ -267,7 +274,7 @@ final class PojavControlOverlay extends ViewGroup {
             int actionIndex = event.getActionIndex();
             if (editMode) {
                 release();
-                return true;
+                return false;
             }
             if (!virtualMouse) {
                 return handleGameplayTouch(event);

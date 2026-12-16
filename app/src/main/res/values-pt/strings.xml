@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">Mostra os cliques por segundo</string>
     <string name="inbuilt_mod_snaplook">Snaplook</string>
     <string name="inbuilt_mod_snaplook_desc">Olhe para trás rapidamente (3ª pessoa de frente)</string>
-    <string name="inbuilt_mod_virtual_cursor">Cursor Virtual</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">Use um trackpad virtual para o mouse</string>
-    <string name="virtual_cursor_enabled">Cursor ativado</string>
-    <string name="virtual_cursor_disabled">Cursor desativado</string>
-    <string name="cursor_sensitivity_label">Sensibilidade do Cursor:</string>
     <string name="inbuilt_mod_gyro">Giroscópio</string>
     <string name="inbuilt_mod_gyro_desc">Use o giroscópio do dispositivo para controlar a rotação da câmera</string>
     <string name="inbuilt_mod_pojav_controls">Controles Pojav</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">Tamanho do botão de sobreposição (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Opacidade da sobreposição (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Mostrar em todos os lugares</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">Sensibilidade do cursor (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">Nível de zoom (%)</string>
     <string name="mod_config_auto_sprint_keybind">Atalho de corrida automática</string>
     <string name="mod_config_zoom_keybind">Atalho de zoom</string>

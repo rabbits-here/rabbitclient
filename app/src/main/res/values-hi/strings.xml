@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">प्रति सेकंड क्लिक दिखाता है</string>
     <string name="inbuilt_mod_snaplook">स्नैपलुक</string>
     <string name="inbuilt_mod_snaplook_desc">अपने पीछे जल्दी से देखने के लिए दबाए रखें (थर्ड पर्सन फ्रंट)</string>
-    <string name="inbuilt_mod_virtual_cursor">वर्चुअल कर्सर</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">माउस को नियंत्रित करने के लिए एक वर्चुअल ट्रैकपैड का उपयोग करें</string>
-    <string name="virtual_cursor_enabled">कर्सर सक्षम</string>
-    <string name="virtual_cursor_disabled">कर्सर अक्षम</string>
-    <string name="cursor_sensitivity_label">कर्सर संवेदनशीलता:</string>
     <string name="inbuilt_mod_gyro">जाइरोस्कोप</string>
     <string name="inbuilt_mod_gyro_desc">कैमरा घुमाव नियंत्रित करने के लिए डिवाइस के जाइरोस्कोप का उपयोग करें</string>
     <string name="inbuilt_mod_pojav_controls">Pojav नियंत्रण</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">ओवरले बटन आकार (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">ओवरले अपारदर्शिता (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">हर जगह दिखाएँ</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">कर्सर संवेदनशीलता (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">ज़ूम स्तर (%)</string>
     <string name="mod_config_auto_sprint_keybind">ऑटो स्प्रिंट कीबाइंड</string>
     <string name="mod_config_zoom_keybind">ज़ूम कीबाइंड</string>

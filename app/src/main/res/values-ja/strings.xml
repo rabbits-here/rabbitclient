@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">秒間のクリック数 (CPS) を表示</string>
     <string name="inbuilt_mod_snaplook">スナップルック</string>
     <string name="inbuilt_mod_snaplook_desc">長押しですばやく後ろを見る (三人称前方)</string>
-    <string name="inbuilt_mod_virtual_cursor">仮想カーソル</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">仮想トラックパッドを使用してマウスを制御する</string>
-    <string name="virtual_cursor_enabled">カーソルが有効になりました</string>
-    <string name="virtual_cursor_disabled">カーソルが無効になりました</string>
-    <string name="cursor_sensitivity_label">カーソルの感度:</string>
     <string name="inbuilt_mod_gyro">ジャイロ</string>
     <string name="inbuilt_mod_gyro_desc">端末のジャイロスコープでカメラの回転を操作します</string>
     <string name="inbuilt_mod_pojav_controls">Pojav コントロール</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">オーバーレイボタンサイズ (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">オーバーレイ透明度 (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">常に表示</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">カーソル感度 (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">ズームレベル (%)</string>
     <string name="mod_config_auto_sprint_keybind">オートスプリントのキー割り当て</string>
     <string name="mod_config_zoom_keybind">ズームのキー割り当て</string>

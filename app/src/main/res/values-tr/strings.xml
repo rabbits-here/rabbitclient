@@ -674,11 +674,6 @@
     <string name="inbuilt_mod_cps_display_desc">Saniyedeki tıklama sayısını gösterir</string>
     <string name="inbuilt_mod_snaplook">Hızlı Arkaya Bak</string>
     <string name="inbuilt_mod_snaplook_desc">Basılı tutarak hızlıca arkana bak (üçüncü şahıs ön görünümü)</string>
-    <string name="inbuilt_mod_virtual_cursor">Sanal İmleç</string>
-    <string name="inbuilt_mod_virtual_cursor_desc">Fareyi kontrol etmek için sanal dokunmatik yüzey kullan</string>
-    <string name="virtual_cursor_enabled">İmleç etkinleştirildi</string>
-    <string name="virtual_cursor_disabled">İmleç devre dışı bırakıldı</string>
-    <string name="cursor_sensitivity_label">İmleç Hassasiyeti:</string>
     <string name="inbuilt_mod_gyro">Jiroskop</string>
     <string name="inbuilt_mod_gyro_desc">Kamera dönüşünü kontrol etmek için cihaz jiroskobunu kullanın</string>
     <string name="inbuilt_mod_pojav_controls">Pojav Kontrolleri</string>
@@ -759,7 +754,6 @@
     <string name="mod_config_overlay_button_size_dp">Yer paylaşımı düğmesi boyutu (dp)</string>
     <string name="mod_config_overlay_opacity_percent" formatted="false">Yer paylaşımı opaklığı (%)</string>
     <string name="mod_config_overlay_show_everywhere" formatted="false">Her Yerde Göster</string>
-    <string name="mod_config_cursor_sensitivity_percent" formatted="false">İmleç hassasiyeti (%)</string>
     <string name="mod_config_zoom_level_percent" formatted="false">Yakınlaştırma seviyesi (%)</string>
     <string name="mod_config_auto_sprint_keybind">Otomatik koşu tuş ataması</string>
     <string name="mod_config_zoom_keybind">Yakınlaştırma tuş ataması</string>

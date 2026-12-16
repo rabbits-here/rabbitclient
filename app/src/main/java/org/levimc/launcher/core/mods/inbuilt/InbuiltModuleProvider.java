@@ -29,7 +29,6 @@ public final class InbuiltModuleProvider {
     private static final String CFG_ACTIVATION_KEYBIND = "activation_keybind";
     private static final String CFG_EDIT_CONTROLS = "edit_controls";
     private static final String CFG_AUTO_SPRINT_KEYBIND = "auto_sprint_keybind";
-    private static final String CFG_CURSOR_SENSITIVITY = "cursor_sensitivity";
     private static final String CFG_ZOOM_LEVEL = "zoom_level";
     private static final String CFG_ZOOM_TRANSITION = "zoom_transition";
     private static final String CFG_ZOOM_KEYBIND = "zoom_keybind";
@@ -124,9 +123,6 @@ public final class InbuiltModuleProvider {
         mods.add(create(activity, manager, overlayManager, ModIds.SNAPLOOK,
                 R.string.inbuilt_mod_snaplook, R.string.inbuilt_mod_snaplook_desc,
                 groupName));
-        mods.add(create(activity, manager, overlayManager, ModIds.VIRTUAL_CURSOR,
-                R.string.inbuilt_mod_virtual_cursor, R.string.inbuilt_mod_virtual_cursor_desc,
-                groupName));
         mods.add(create(activity, manager, overlayManager, ModIds.GYRO,
                 R.string.inbuilt_mod_gyro, R.string.inbuilt_mod_gyro_desc,
                 groupName));
@@ -208,7 +204,6 @@ public final class InbuiltModuleProvider {
         boolean hotbar = ModIds.HOTBAR_SLOT.equals(modId);
         boolean gyro = ModIds.GYRO.equals(modId);
         boolean zoom = ModIds.ZOOM.equals(modId);
-        boolean cursor = ModIds.VIRTUAL_CURSOR.equals(modId);
         boolean pojav = ModIds.POJAV_CONTROLS.equals(modId);
         try {
             JSONArray categories = new JSONArray();
@@ -238,8 +233,8 @@ public final class InbuiltModuleProvider {
                         .put("category", "slots").put("title", context.getString(R.string.mod_config_visible_slots))
                         .put("options", slots));
             } else if (!pojav) {
-                if (gyro || cursor || zoom) {
-                    defaultCategory = gyro || cursor ? "motion" : "zoom";
+                if (gyro || zoom) {
+                    defaultCategory = gyro ? "motion" : "zoom";
                     categories.put(configCategory(context, defaultCategory,
                             zoom ? R.string.inbuilt_mod_zoom : R.string.mod_config_category_motion));
                 } else {
@@ -256,7 +251,7 @@ public final class InbuiltModuleProvider {
                 String category = "behavior";
                 if (CFG_OVERLAY_SIZE.equals(config.key) || CFG_OVERLAY_OPACITY.equals(config.key)) {
                     category = "appearance";
-                } else if (config.key.startsWith("gyro_") || CFG_CURSOR_SENSITIVITY.equals(config.key)) {
+                } else if (config.key.startsWith("gyro_")) {
                     category = "motion";
                 } else if (CFG_ZOOM_LEVEL.equals(config.key) || CFG_ZOOM_TRANSITION.equals(config.key)) {
                     category = "zoom";
@@ -521,12 +516,6 @@ public final class InbuiltModuleProvider {
                     UnifiedMod.ConfigType.KEYBIND,
                     String.valueOf(manager.getDefaultInbuiltModKeybind(modId)), "", "",
                     String.valueOf(manager.getAutoSprintKeybind())));
-        } else if (ModIds.VIRTUAL_CURSOR.equals(modId)) {
-            configs.add(config(CFG_CURSOR_SENSITIVITY,
-                    context.getString(R.string.mod_config_cursor_sensitivity_percent),
-                    UnifiedMod.ConfigType.SLIDER_INT,
-                    "120", "10", "200",
-                    String.valueOf(manager.getCursorSensitivity())));
         } else if (ModIds.ZOOM.equals(modId)) {
             configs.add(config(CFG_ZOOM_LEVEL,
                     context.getString(R.string.mod_config_zoom_level_percent),
@@ -707,9 +696,6 @@ public final class InbuiltModuleProvider {
                 break;
             case CFG_AUTO_SPRINT_KEYBIND:
                 manager.setAutoSprintKeybind(parseInt(value, manager.getAutoSprintKeybind()));
-                break;
-            case CFG_CURSOR_SENSITIVITY:
-                manager.setCursorSensitivity(parseInt(value, manager.getCursorSensitivity()));
                 break;
             case CFG_ZOOM_LEVEL:
                 manager.setZoomLevel(parseInt(value, manager.getZoomLevel()));

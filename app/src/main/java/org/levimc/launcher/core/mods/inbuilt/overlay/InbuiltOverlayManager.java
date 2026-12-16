@@ -37,7 +37,7 @@ public class InbuiltOverlayManager {
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
             ModIds.SYSTEM_INFO, ModIds.CUSTOM_CROSSHAIR,
             ModIds.PING_DISPLAY, ModIds.SCREENSHOT, ModIds.STOPWATCH,
-            ModIds.SNAPLOOK, ModIds.VIRTUAL_CURSOR, ModIds.GYRO,
+            ModIds.SNAPLOOK, ModIds.GYRO,
             ModIds.POJAV_CONTROLS, ModIds.HOTBAR_SLOT,
             ModIds.DIRECTION_HUD, ModIds.SCREENSHOT_MANAGER, ModIds.RABBIT_THEMES,
             ModIds.RABBIT_PRESETS, ModIds.RABBIT_DIAGNOSTICS
@@ -198,7 +198,6 @@ public class InbuiltOverlayManager {
         modActiveStates.put(ModIds.SCREENSHOT, false);
         modActiveStates.put(ModIds.STOPWATCH, false);
         modActiveStates.put(ModIds.SNAPLOOK, false);
-        modActiveStates.put(ModIds.VIRTUAL_CURSOR, false);
         modActiveStates.put(ModIds.GYRO, false);
         modActiveStates.put(ModIds.POJAV_CONTROLS, false);
         modActiveStates.put(ModIds.MORE_BUTTONS, false);
@@ -221,7 +220,6 @@ public class InbuiltOverlayManager {
         modPositionMap.put(ModIds.DIRECTION_HUD, nextY + SPACING * 13);
         modPositionMap.put(ModIds.PING_DISPLAY, nextY + SPACING * 12);
         modPositionMap.put(ModIds.SNAPLOOK, nextY + SPACING * 8);
-        modPositionMap.put(ModIds.VIRTUAL_CURSOR, nextY + SPACING * 9);
         modPositionMap.put(ModIds.GYRO, nextY + SPACING * 10);
 
         if (zoomOverlay == null) {
@@ -248,7 +246,6 @@ public class InbuiltOverlayManager {
         restorePersistedInbuiltModState(manager, ModIds.SCREENSHOT);
         restorePersistedInbuiltModState(manager, ModIds.STOPWATCH);
         restorePersistedInbuiltModState(manager, ModIds.SNAPLOOK);
-        restorePersistedInbuiltModState(manager, ModIds.VIRTUAL_CURSOR);
         restorePersistedInbuiltModState(manager, ModIds.GYRO);
         restorePersistedInbuiltModState(manager, ModIds.POJAV_CONTROLS);
         restorePersistedInbuiltModState(manager, ModIds.MORE_BUTTONS);
@@ -306,7 +303,6 @@ public class InbuiltOverlayManager {
             case ModIds.CAMERA_PERSPECTIVE: controller = new CameraPerspectiveOverlay(activity); break;
             case ModIds.TOGGLE_HUD: controller = new ToggleHudOverlay(activity); break;
             case ModIds.AUTO_SPRINT: controller = new AutoSprintOverlay(activity); break;
-            case ModIds.VIRTUAL_CURSOR: controller = new VirtualCursorOverlay(activity); break;
             case ModIds.ZOOM:
                 if (zoomOverlay == null) zoomOverlay = new ZoomOverlay(activity);
                 controller = zoomOverlay;
@@ -448,12 +444,6 @@ public class InbuiltOverlayManager {
                 snaplookOverlay.show(savedX, savedY);
                 overlays.add(snaplookOverlay);
                 modOverlayMap.put(modId, snaplookOverlay);
-                break;
-            case ModIds.VIRTUAL_CURSOR:
-                VirtualCursorOverlay cursorOverlay = (VirtualCursorOverlay) getKeybindController(ModIds.VIRTUAL_CURSOR);
-                cursorOverlay.show(savedX, savedY);
-                overlays.add(cursorOverlay);
-                modOverlayMap.put(modId, cursorOverlay);
                 break;
             case ModIds.GYRO:
                 gyroOverlay = (GyroOverlay) getKeybindController(ModIds.GYRO);
