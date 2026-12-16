@@ -15,6 +15,12 @@ public final class PojavControls {
     private static boolean hudVisible = true;
     private static WeakReference<Activity> editorActivity = new WeakReference<>(null);
     private static PojavControlsEditorView editor;
+    private static EditSelectionListener editSelectionListener;
+
+    /** Tells the HUD editor which Pojav control is selected, and its size in dp (0 when none). */
+    public interface EditSelectionListener {
+        void onEditSelectionChanged(float sizeDp);
+    }
 
     private PojavControls() {}
 
@@ -47,10 +53,31 @@ public final class PojavControls {
         return true;
     }
 
-    /** HUD editor mode: the buttons show and drag to a new place, saved when it ends. */
+    /** HUD editor mode: the controls show and can be moved or resized. The change is saved. */
     public static synchronized void setEditMode(boolean editing) {
         if (overlay == null) return;
         overlay.setEditMode(editing);
+    }
+
+    public static synchronized void setEditSelectionListener(EditSelectionListener listener) {
+        editSelectionListener = listener;
+    }
+
+    static void dispatchEditSelection(float sizeDp) {
+        EditSelectionListener listener = editSelectionListener;
+        if (listener != null) listener.onEditSelectionChanged(sizeDp);
+    }
+
+    public static synchronized void setSelectedSizeDp(int sizeDp) {
+        if (overlay != null) overlay.setSelectedSizeDp(sizeDp);
+    }
+
+    public static synchronized float getSelectedSizeDp() {
+        return overlay != null ? overlay.getSelectedSizeDp() : 0f;
+    }
+
+    public static synchronized void clearEditSelection() {
+        if (overlay != null) overlay.clearSelection(false);
     }
 
     public static synchronized boolean isEditorOpen() {

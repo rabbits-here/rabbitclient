@@ -73,6 +73,7 @@ public class InbuiltOverlayManager {
     private HudOverlay hudOverlay;
     private BaseOverlayButton selectedHudEditorOverlay;
     private String selectedDisplayModId;
+    private boolean pojavControlSelected;
     private HudEditorSelectionListener hudEditorSelectionListener;
     private boolean hudEditorMode = false;
     private int baseY = 150;
@@ -1156,8 +1157,16 @@ public class InbuiltOverlayManager {
         if (hudOverlay != null) {
             hudOverlay.setHudEditorMode(active);
         }
-        if (active) PojavControls.setHudVisible(true);
+        if (active) {
+            pojavControlSelected = false;
+            PojavControls.setEditSelectionListener(this::onPojavEditSelection);
+            PojavControls.setHudVisible(true);
+        }
         PojavControls.setEditMode(active);
+        if (!active) {
+            pojavControlSelected = false;
+            PojavControls.setEditSelectionListener(null);
+        }
 
         if (modMenuButton != null) {
             if (active) {
@@ -1184,10 +1193,31 @@ public class InbuiltOverlayManager {
         }
     }
 
+    private void onPojavEditSelection(float sizeDp) {
+        if (sizeDp > 0f) {
+            if (selectedHudEditorOverlay != null) {
+                selectedHudEditorOverlay.setHudEditorSelected(false);
+                selectedHudEditorOverlay = null;
+            }
+            selectedDisplayModId = null;
+            pojavControlSelected = true;
+            notifySelectionListener();
+        } else if (pojavControlSelected) {
+            pojavControlSelected = false;
+            if (hudEditorMode) {
+                selectFirstHudEditorOverlay();
+            } else {
+                notifySelectionListener();
+            }
+        }
+    }
+
     public void selectHudEditorOverlay(BaseOverlayButton overlay) {
         if (!hudEditorMode && overlay != null) {
             return;
         }
+        pojavControlSelected = false;
+        PojavControls.clearEditSelection();
         selectedDisplayModId = null;
         if (selectedHudEditorOverlay == overlay) {
             notifySelectionListener();
@@ -1205,6 +1235,8 @@ public class InbuiltOverlayManager {
 
     public void selectHudEditorDisplay(String modId) {
         if (!hudEditorMode || modId == null) return;
+        pojavControlSelected = false;
+        PojavControls.clearEditSelection();
         if (selectedHudEditorOverlay != null) {
             selectedHudEditorOverlay.setHudEditorSelected(false);
             selectedHudEditorOverlay = null;
@@ -1220,6 +1252,9 @@ public class InbuiltOverlayManager {
     }
 
     public int getSelectedHudEditorButtonSize() {
+        if (pojavControlSelected) {
+            return Math.max(0, Math.round(PojavControls.getSelectedSizeDp()));
+        }
         if (selectedHudEditorOverlay != null) {
             return selectedHudEditorOverlay.getCurrentButtonSizeDp();
         }
@@ -1230,6 +1265,10 @@ public class InbuiltOverlayManager {
     }
 
     public void setSelectedHudEditorButtonSize(int sizeDp) {
+        if (pojavControlSelected) {
+            PojavControls.setSelectedSizeDp(sizeDp);
+            return;
+        }
         InbuiltModManager manager = InbuiltModManager.getInstance(activity);
         if (selectedHudEditorOverlay != null) {
             String configKey = selectedHudEditorOverlay.getOverlayConfigKey();

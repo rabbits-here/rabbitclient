@@ -42,6 +42,11 @@ final class PojavControlOverlay extends ViewGroup {
     private boolean virtualTouchDown;
     private long virtualTouchDownAt;
     private boolean receiverRegistered;
+    private View selectedControl;
+    private static final float MIN_CONTROL_SIZE_DP = 16f;
+    private static final float MAX_CONTROL_SIZE_DP = 400f;
+    private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final BroadcastReceiver profileReceiver = new BroadcastReceiver() {
         @Override
@@ -62,12 +67,18 @@ final class PojavControlOverlay extends ViewGroup {
         setMotionEventSplittingEnabled(true);
         setClickable(true);
         setFocusable(false);
+        selectionPaint.setStyle(Paint.Style.STROKE);
+        selectionPaint.setStrokeWidth(2f * getResources().getDisplayMetrics().density);
+        selectionPaint.setColor(0xFF4AE0A0);
+        handlePaint.setStyle(Paint.Style.FILL);
+        handlePaint.setColor(0xFF4AE0A0);
         registerProfileReceiver();
         reloadProfile();
     }
 
     void reloadProfile() {
         releaseAll();
+        selectedControl = null;
         removeAllViews();
         buttons.clear();
         joysticks.clear();
@@ -89,7 +100,7 @@ final class PojavControlOverlay extends ViewGroup {
         invalidate();
     }
 
-    /** HUD editor mode: every control shows and can be dragged to a new place, which is saved. */
+    /** HUD editor mode: every control shows and can be dragged or resized. The change is saved. */
     void setEditMode(boolean editing) {
         if (editMode == editing) return;
         editMode = editing;
@@ -106,12 +117,69 @@ final class PojavControlOverlay extends ViewGroup {
             updateVisibility();
             requestLayout();
             invalidate();
+            PojavControls.dispatchEditSelection(0f);
         } else {
             setClickable(true);
             runtimeSurface.setClickable(true);
             persistEdit();
+            selectedControl = null;
+            PojavControls.dispatchEditSelection(0f);
             reloadProfile();
         }
+    }
+
+    void clearSelection(boolean notify) {
+        if (selectedControl == null) return;
+        selectedControl = null;
+        invalidate();
+        if (notify) PojavControls.dispatchEditSelection(0f);
+    }
+
+    private void selectControl(View control) {
+        if (selectedControl == control) return;
+        selectedControl = control;
+        invalidate();
+        PojavControls.dispatchEditSelection(getSelectedSizeDp());
+    }
+
+    float getSelectedSizeDp() {
+        if (selectedControl == null) return 0f;
+        ControlData data = dataFor(selectedControl);
+        return (data.width + data.height) / 2f;
+    }
+
+    void setSelectedSizeDp(int sizeDp) {
+        if (selectedControl == null) return;
+        resizeControl(selectedControl, sizeDp, sizeDp);
+        persistEdit();
+    }
+
+    void resizeControl(View control, float widthDp, float heightDp) {
+        ControlData data = dataFor(control);
+        float density = getResources().getDisplayMetrics().density;
+        float maxWidth = MAX_CONTROL_SIZE_DP;
+        float maxHeight = MAX_CONTROL_SIZE_DP;
+        if (getWidth() > 0 && getHeight() > 0) {
+            maxWidth = Math.min(maxWidth, Math.max(MIN_CONTROL_SIZE_DP, (getWidth() - control.getLeft()) / density));
+            maxHeight = Math.min(maxHeight, Math.max(MIN_CONTROL_SIZE_DP, (getHeight() - control.getTop()) / density));
+        }
+        data.width = Math.max(MIN_CONTROL_SIZE_DP, Math.min(widthDp, maxWidth));
+        data.height = Math.max(MIN_CONTROL_SIZE_DP, Math.min(heightDp, maxHeight));
+        data.normalize();
+        int widthPx = Math.max(1, Math.round(data.width * density));
+        int heightPx = Math.max(1, Math.round(data.height * density));
+        control.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY));
+        control.layout(control.getLeft(), control.getTop(),
+                control.getLeft() + widthPx, control.getTop() + heightPx);
+        if (control instanceof RuntimeButton) ((RuntimeButton) control).applyStyle();
+        invalidate();
+        requestLayout();
+    }
+
+    boolean isResizeHandleTouch(View control, float x, float y) {
+        float handle = 32f * getResources().getDisplayMetrics().density;
+        return x >= control.getWidth() - handle && y >= control.getHeight() - handle;
     }
 
     void persistEdit() {
@@ -205,6 +273,17 @@ final class PojavControlOverlay extends ViewGroup {
     protected void dispatchDraw(Canvas canvas) {
         updateVisibility();
         super.dispatchDraw(canvas);
+        if (editMode && selectedControl != null) {
+            float density = getResources().getDisplayMetrics().density;
+            float left = selectedControl.getLeft() + selectedControl.getTranslationX();
+            float top = selectedControl.getTop() + selectedControl.getTranslationY();
+            float right = left + selectedControl.getWidth();
+            float bottom = top + selectedControl.getHeight();
+            canvas.drawRect(left, top, right, bottom, selectionPaint);
+            float handle = 22f * density;
+            canvas.drawRoundRect(right - handle, bottom - handle, right, bottom,
+                    5f * density, 5f * density, handlePaint);
+        }
         postInvalidateDelayed(250);
     }
 
@@ -607,6 +686,9 @@ final class PojavControlOverlay extends ViewGroup {
         private float passThroughY;
         private boolean editMode;
         private boolean dragging;
+        private boolean resizing;
+        private float resizeStartWidthDp;
+        private float resizeStartHeightDp;
         private float dragRawX;
         private float dragRawY;
         private int dragStartLeft;
@@ -636,6 +718,7 @@ final class PojavControlOverlay extends ViewGroup {
         void setEditMode(boolean editing) {
             editMode = editing;
             dragging = false;
+            resizing = false;
             setClickable(!editing);
             if (editing) {
                 setTranslationX(0f);
@@ -645,19 +728,32 @@ final class PojavControlOverlay extends ViewGroup {
 
         private boolean handleEditTouch(MotionEvent event) {
             switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_DOWN: {
+                    boolean wasSelected = overlay.selectedControl == this;
                     dragRawX = event.getRawX();
                     dragRawY = event.getRawY();
                     dragStartLeft = getLeft();
                     dragStartTop = getTop();
+                    resizeStartWidthDp = data.width;
+                    resizeStartHeightDp = data.height;
                     dragging = false;
+                    resizing = false;
                     setTranslationX(0f);
                     setTranslationY(0f);
                     bringToFront();
+                    overlay.selectControl(this);
+                    resizing = wasSelected && overlay.isResizeHandleTouch(this, event.getX(), event.getY());
                     return true;
+                }
                 case MotionEvent.ACTION_MOVE: {
                     float dx = event.getRawX() - dragRawX;
                     float dy = event.getRawY() - dragRawY;
+                    if (resizing) {
+                        float density = getResources().getDisplayMetrics().density;
+                        overlay.resizeControl(this, resizeStartWidthDp + dx / density,
+                                resizeStartHeightDp + dy / density);
+                        return true;
+                    }
                     if (!dragging && Math.hypot(dx, dy) > 6f * getResources().getDisplayMetrics().density) {
                         dragging = true;
                     }
@@ -673,6 +769,12 @@ final class PojavControlOverlay extends ViewGroup {
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL: {
+                    if (resizing) {
+                        resizing = false;
+                        overlay.persistEdit();
+                        overlay.requestLayout();
+                        return true;
+                    }
                     if (dragging) {
                         int x = Math.max(0, Math.round(getLeft() + getTranslationX()));
                         int y = Math.max(0, Math.round(getTop() + getTranslationY()));
@@ -834,6 +936,9 @@ final class PojavControlOverlay extends ViewGroup {
         private boolean forwardLocked;
         private boolean editMode;
         private boolean dragging;
+        private boolean resizing;
+        private float resizeStartWidthDp;
+        private float resizeStartHeightDp;
         private float dragRawX;
         private float dragRawY;
         private int dragStartLeft;
@@ -860,6 +965,7 @@ final class PojavControlOverlay extends ViewGroup {
             release();
             editMode = editing;
             dragging = false;
+            resizing = false;
             setClickable(!editing);
             if (editing) {
                 setTranslationX(0f);
@@ -869,20 +975,34 @@ final class PojavControlOverlay extends ViewGroup {
 
         private boolean handleEditTouch(MotionEvent event) {
             switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_DOWN: {
+                    boolean wasSelected = overlay.selectedControl == this;
                     dragRawX = event.getRawX();
                     dragRawY = event.getRawY();
                     dragStartLeft = getLeft();
                     dragStartTop = getTop();
+                    resizeStartWidthDp = data.width;
+                    resizeStartHeightDp = data.height;
                     dragging = false;
+                    resizing = false;
                     setTranslationX(0f);
                     setTranslationY(0f);
                     bringToFront();
+                    overlay.selectControl(this);
+                    resizing = wasSelected && overlay.isResizeHandleTouch(this, event.getX(), event.getY());
                     invalidate();
                     return true;
+                }
                 case MotionEvent.ACTION_MOVE: {
                     float dx = event.getRawX() - dragRawX;
                     float dy = event.getRawY() - dragRawY;
+                    if (resizing) {
+                        float density = getResources().getDisplayMetrics().density;
+                        overlay.resizeControl(this, resizeStartWidthDp + dx / density,
+                                resizeStartHeightDp + dy / density);
+                        invalidate();
+                        return true;
+                    }
                     if (!dragging && Math.hypot(dx, dy) > 6f * getResources().getDisplayMetrics().density) {
                         dragging = true;
                     }
@@ -898,6 +1018,13 @@ final class PojavControlOverlay extends ViewGroup {
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL: {
+                    if (resizing) {
+                        resizing = false;
+                        overlay.persistEdit();
+                        overlay.requestLayout();
+                        invalidate();
+                        return true;
+                    }
                     if (dragging) {
                         int x = Math.max(0, Math.round(getLeft() + getTranslationX()));
                         int y = Math.max(0, Math.round(getTop() + getTranslationY()));
