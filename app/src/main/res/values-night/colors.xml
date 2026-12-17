@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="primary">#8B5CF6</color>
     <color name="on_primary">#FFFFFF</color>
@@ -16,15 +15,15 @@
     <color name="error">#F87171</color>
     <color name="on_error">#000000</color>
 
-    <color name="background">#0B0812</color>
-    <color name="surface">#171323</color>
-    <color name="surface_variant">#211A32</color>
-    <color name="on_background">#FAFAFA</color>
-    <color name="on_surface">#FAFAFA</color>
+    <color name="background">#0A0812</color>
+    <color name="surface">#14101F</color>
+    <color name="surface_variant">#1E1832</color>
+    <color name="on_background">#F5F3FF</color>
+    <color name="on_surface">#F5F3FF</color>
     <color name="on_surface_variant">#34D399</color>
 
-    <color name="outline">#3A2C55</color>
-    <color name="divider">#322644</color>
+    <color name="outline">#3A2F57</color>
+    <color name="divider">#2A2142</color>
 
     <color name="white">#FFFFFF</color>
     <color name="scrim">#99000000</color>
@@ -35,21 +34,21 @@
     <color name="abi_label_text">#FFFFFF</color>
     <color name="accent_text">#C4B5FD</color>
 
-    <color name="text_primary">#FAFAFA</color>
-    <color name="text_secondary">#A1A1AA</color>
-    <color name="qa_icon_color">#FAFAFA</color>
+    <color name="text_primary">#F5F3FF</color>
+    <color name="text_secondary">#A8A1C0</color>
+    <color name="qa_icon_color">#F5F3FF</color>
 
     <color name="ui_chrome">@color/surface</color>
-    <color name="ui_default">#27272A</color>
+    <color name="ui_default">#241C3A</color>
     <color name="ui_segment">@color/primary</color>
     <color name="ui_border">@color/outline</color>
-    <color name="ui_input">@color/surface_variant</color>
+    <color name="ui_input">#1E1832</color>
     <color name="ui_strip">@color/surface</color>
-    <color name="ui_muted">#A1A1AA</color>
-    <color name="ui_heading">#A78BFA</color>
+    <color name="ui_muted">#A8A1C0</color>
+    <color name="ui_heading">#C4B5FD</color>
     <color name="ui_card_surface">@color/surface</color>
-    <color name="ui_card_stroke">#33C4B5FD</color>
-    <color name="ui_inner_card_stroke">@color/surface_variant</color>
+    <color name="ui_card_stroke">#2E2547</color>
+    <color name="ui_inner_card_stroke">#241C3A</color>
     <color name="ui_danger">#F87171</color>
     <color name="ui_danger_soft">#3A1D1F</color>
     <color name="ui_warning_soft">#33270F</color>

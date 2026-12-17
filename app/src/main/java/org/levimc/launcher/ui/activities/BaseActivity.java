@@ -290,13 +290,17 @@ public class BaseActivity extends AppCompatActivity {
         tab.setCompoundDrawablesRelative(icons[0], icons[1], icons[2], icons[3]);
         // As in v1.6.1: no pill behind the active tab; it is bold in the primary text color and
         // the other tabs use the secondary text color.
-        int text = ContextCompat.getColor(this, active ? R.color.text_primary : R.color.text_secondary);
+        int text = ContextCompat.getColor(this, active ? R.color.accent_text : R.color.text_secondary);
         tab.setTextColor(text);
         tab.setTypeface(Typeface.create(tab.getTypeface(), active ? Typeface.BOLD : Typeface.NORMAL));
         TextViewCompat.setCompoundDrawableTintList(tab, ColorStateList.valueOf(text));
-        android.util.TypedValue ripple = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
-        tab.setBackgroundResource(ripple.resourceId);
+        if (active) {
+            tab.setBackgroundResource(R.drawable.bg_nav_active);
+        } else {
+            android.util.TypedValue ripple = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+            tab.setBackgroundResource(ripple.resourceId);
+        }
     }
 
     private void refreshNewsBadge() {

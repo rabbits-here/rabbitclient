@@ -2,11 +2,13 @@
 <resources>
     <string name="shaders_title">Rabbit Shaders</string>
     <string name="shaders_subtitle">Import a Java Edition shader pack. Arke runs it in the game.</string>
+    <string name="shaders_packs_title">Installed packs</string>
+    <string name="shaders_packs_hint">Packs go to mods/arke/shaderpacks. Pick a pack in the game settings.</string>
     <string name="shaders_no_instance">Select an instance first.</string>
     <string name="shaders_packs_empty">No shader packs yet. Import an Iris or OptiFine pack (.zip).</string>
     <string name="shaders_pack_state">%1$s, %2$s</string>
-    <string name="shaders_pack_enabled">enabled</string>
-    <string name="shaders_pack_disabled">disabled</string>
+    <string name="shaders_pack_enabled">Enabled</string>
+    <string name="shaders_pack_disabled">Disabled</string>
     <string name="shaders_enable">Enable</string>
     <string name="shaders_disable">Disable</string>
     <string name="shaders_delete">Delete</string>

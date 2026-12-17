@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon chip inside a feature tile on the dark home glass card. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#33A78BFA" />
+    <corners android:radius="9dp" />
+</shape>

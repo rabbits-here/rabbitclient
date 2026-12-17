@@ -1,6 +1,8 @@
 package org.levimc.launcher.ui.activities;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -9,11 +11,15 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.button.MaterialButton;
 
 import org.levimc.launcher.R;
 import org.levimc.launcher.core.packages.Catalog;
@@ -43,21 +49,32 @@ import java.util.concurrent.Executors;
 public final class ShadersActivity extends BaseActivity {
     private static final String ARKE_ID = "github.com/LiteLDev/Arke";
     private static final int REQUEST_IMPORT = 5201;
-    private static final int CARD_FILL = 0xCC131922;
-    private static final int CARD_STROKE = 0x33FFFFFF;
-    private static final int TEXT_PRIMARY = 0xFFF4F7FB;
-    private static final int TEXT_SECONDARY = 0xFF9AA6B4;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private ShaderPackStore store;
     private GameVersion version;
     private LinearLayout packsContainer;
-    private TextView packsEmpty;
+    private LinearLayout emptyState;
+    private TextView packsCount;
     private TextView statusText;
+
+    private int colorBackground;
+    private int colorSurface;
+    private int colorStroke;
+    private int colorInner;
+    private int colorDefault;
+    private int colorTextPrimary;
+    private int colorTextSecondary;
+    private int colorAccent;
+    private int colorAccentText;
+    private int colorAccentSoft;
+    private int colorDanger;
+    private int colorDangerSoft;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        resolveColors();
         VersionManager versionManager = VersionManager.get(this);
         version = versionManager == null ? null : versionManager.getSelectedVersion();
         store = new ShaderPackStore(version == null ? null : version.modsDir);
@@ -72,159 +89,275 @@ public final class ShadersActivity extends BaseActivity {
         super.onDestroy();
     }
 
+    private void resolveColors() {
+        colorBackground = ContextCompat.getColor(this, R.color.background);
+        colorSurface = ContextCompat.getColor(this, R.color.surface);
+        colorStroke = ContextCompat.getColor(this, R.color.ui_card_stroke);
+        colorInner = ContextCompat.getColor(this, R.color.ui_inner_card_stroke);
+        colorDefault = ContextCompat.getColor(this, R.color.ui_default);
+        colorTextPrimary = ContextCompat.getColor(this, R.color.text_primary);
+        colorTextSecondary = ContextCompat.getColor(this, R.color.text_secondary);
+        colorAccent = ContextCompat.getColor(this, R.color.primary);
+        colorAccentText = ContextCompat.getColor(this, R.color.accent_text);
+        colorAccentSoft = ContextCompat.getColor(this, R.color.primary_container);
+        colorDanger = ContextCompat.getColor(this, R.color.ui_danger);
+        colorDangerSoft = ContextCompat.getColor(this, R.color.ui_danger_soft);
+    }
+
     private View buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(colorBackground);
+
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(22);
-        content.setPadding(padding, padding, padding, padding);
+        int pad = dp(20);
+        content.setPadding(pad, pad, pad, dp(32));
 
         TextView title = new TextView(this);
         title.setText(R.string.shaders_title);
-        title.setTextColor(TEXT_PRIMARY);
+        title.setTextColor(colorAccentText);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        title.setIncludeFontPadding(false);
         content.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText(R.string.shaders_subtitle);
-        subtitle.setTextColor(TEXT_SECONDARY);
+        subtitle.setTextColor(colorTextSecondary);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        subtitle.setPadding(0, dp(2), 0, dp(12));
+        subtitle.setLineSpacing(dp(2), 1f);
+        subtitle.setPadding(0, dp(6), 0, 0);
         content.addView(subtitle);
 
-        content.addView(packsCard());
-
         statusText = new TextView(this);
-        statusText.setTextColor(TEXT_SECONDARY);
-        statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        statusText.setPadding(dp(4), dp(10), dp(4), dp(4));
+        statusText.setTextColor(colorAccentText);
+        statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        statusText.setPadding(dp(14), dp(12), dp(14), dp(12));
+        statusText.setBackground(rounded(colorAccentSoft, dp(14), colorAccent, 0x33, dp(1)));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(14);
+        statusText.setLayoutParams(statusParams);
         statusText.setVisibility(View.GONE);
         content.addView(statusText);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
+        content.addView(packsCard());
+
+        TextView hint = new TextView(this);
+        hint.setText(R.string.shaders_packs_hint);
+        hint.setTextColor(colorTextSecondary);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setGravity(Gravity.CENTER);
+        hint.setLineSpacing(dp(2), 1f);
+        hint.setPadding(dp(6), dp(14), dp(6), 0);
+        content.addView(hint);
+
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.setBackgroundColor(0xFF0A0D12);
         return scroll;
     }
 
-    private LinearLayout card() {
+    private View packsCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable background = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{0xCC1A2230, CARD_FILL});
-        background.setCornerRadius(dp(18));
-        background.setStroke(dp(1), CARD_STROKE);
-        card.setBackground(background);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+        card.setBackground(rounded(colorSurface, dp(18), colorStroke, 0xFF, dp(1)));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setElevation(dp(1));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(12);
-        card.setLayoutParams(params);
-        return card;
-    }
+        cardParams.topMargin = dp(16);
+        card.setLayoutParams(cardParams);
 
-    private View packsCard() {
-        LinearLayout card = card();
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
 
-        Button importButton = pillButton(R.string.shaders_import, v -> startImport());
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, 0, 0, dp(6));
-        row.addView(importButton, weightParams());
-        card.addView(row);
+        TextView sectionTitle = new TextView(this);
+        sectionTitle.setText(R.string.shaders_packs_title);
+        sectionTitle.setTextColor(colorTextPrimary);
+        sectionTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        sectionTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sectionTitle.setLayoutParams(titleParams);
+        header.addView(sectionTitle);
+
+        packsCount = new TextView(this);
+        packsCount.setTextColor(colorAccentText);
+        packsCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        packsCount.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        packsCount.setBackground(rounded(colorAccentSoft, dp(999), 0, 0, 0));
+        packsCount.setPadding(dp(9), dp(3), dp(9), dp(3));
+        packsCount.setText("0");
+        header.addView(packsCount);
+        card.addView(header);
+
+        MaterialButton importButton = actionButton(R.string.shaders_import, Action.PRIMARY, v -> startImport());
+        importButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 46, 12));
+        card.addView(importButton);
 
         packsContainer = new LinearLayout(this);
         packsContainer.setOrientation(LinearLayout.VERTICAL);
         card.addView(packsContainer);
 
-        packsEmpty = body(getString(R.string.shaders_packs_empty));
-        packsEmpty.setPadding(0, dp(8), 0, 0);
-        card.addView(packsEmpty);
+        emptyState = new LinearLayout(this);
+        emptyState.setOrientation(LinearLayout.VERTICAL);
+        emptyState.setGravity(Gravity.CENTER_HORIZONTAL);
+        emptyState.setPadding(dp(12), dp(22), dp(12), dp(14));
+
+        ImageView emptyIcon = new ImageView(this);
+        emptyIcon.setImageResource(R.drawable.ic_ui_puzzle);
+        emptyIcon.setImageTintList(ColorStateList.valueOf(colorTextSecondary));
+        emptyIcon.setAlpha(0.6f);
+        emptyState.addView(emptyIcon, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        TextView emptyText = new TextView(this);
+        emptyText.setText(R.string.shaders_packs_empty);
+        emptyText.setTextColor(colorTextSecondary);
+        emptyText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        emptyText.setGravity(Gravity.CENTER);
+        emptyText.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        emptyParams.topMargin = dp(10);
+        emptyText.setLayoutParams(emptyParams);
+        emptyState.addView(emptyText);
+        card.addView(emptyState);
+
         return card;
-    }
-
-    private TextView body(String text) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextColor(TEXT_SECONDARY);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        view.setLineSpacing(dp(3), 1f);
-        return view;
-    }
-
-    private Button pillButton(int text, View.OnClickListener listener) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setAllCaps(false);
-        button.setTextColor(TEXT_PRIMARY);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(dp(12));
-        background.setColor(0x33FFFFFF);
-        background.setStroke(dp(1), 0x33FFFFFF);
-        button.setBackground(background);
-        button.setOnClickListener(listener);
-        return button;
-    }
-
-    private LinearLayout.LayoutParams weightParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        params.setMarginEnd(dp(8));
-        return params;
     }
 
     private void refresh() {
         packsContainer.removeAllViews();
         List<ShaderPackStore.Pack> packs = store.list();
-        packsEmpty.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
+        packsCount.setText(String.valueOf(packs.size()));
+        emptyState.setVisibility(packs.isEmpty() ? View.VISIBLE : View.GONE);
         for (ShaderPackStore.Pack pack : packs) packsContainer.addView(packRow(pack));
     }
 
     private View packRow(ShaderPackStore.Pack pack) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(dp(14));
-        background.setColor(pack.enabled ? 0x3314B8A6 : 0x1AFFFFFF);
-        background.setStroke(dp(1), pack.enabled ? 0x5514B8A6 : 0x22FFFFFF);
-        row.setBackground(background);
-        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        int rowFill = pack.enabled ? colorAccentSoft : colorDefault;
+        int rowStroke = pack.enabled ? colorAccent : colorInner;
+        row.setBackground(rounded(rowFill, dp(14), rowStroke, pack.enabled ? 0x66 : 0xFF, dp(1)));
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(8);
+        params.topMargin = dp(10);
         row.setLayoutParams(params);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView name = new TextView(this);
         name.setText(pack.name);
-        name.setTextColor(TEXT_PRIMARY);
+        name.setTextColor(colorTextPrimary);
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        name.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(name);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nameParams.setMarginEnd(dp(8));
+        name.setLayoutParams(nameParams);
+        top.addView(name);
+
+        TextView chip = new TextView(this);
+        chip.setText(pack.enabled ? R.string.shaders_pack_enabled : R.string.shaders_pack_disabled);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chip.setTextColor(pack.enabled ? 0xFFFFFFFF : colorTextSecondary);
+        chip.setBackground(rounded(pack.enabled ? colorAccent : colorDefault, dp(999), 0, 0, 0));
+        chip.setPadding(dp(9), dp(3), dp(9), dp(3));
+        top.addView(chip);
+        row.addView(top);
 
         TextView detail = new TextView(this);
-        detail.setText(getString(R.string.shaders_pack_state,
-                getString(pack.enabled ? R.string.shaders_pack_enabled : R.string.shaders_pack_disabled),
-                android.text.format.Formatter.formatShortFileSize(this, pack.bytes)));
-        detail.setTextColor(TEXT_SECONDARY);
+        detail.setText(android.text.format.Formatter.formatShortFileSize(this, pack.bytes));
+        detail.setTextColor(colorTextSecondary);
         detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        detail.setPadding(0, dp(2), 0, dp(6));
+        detail.setPadding(0, dp(4), 0, 0);
         row.addView(detail);
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         if (!pack.archive) {
-            Button toggle = pillButton(pack.enabled ? R.string.shaders_disable : R.string.shaders_enable,
-                    v -> toggle(pack));
-            actions.addView(toggle, weightParams());
+            MaterialButton toggle = actionButton(pack.enabled ? R.string.shaders_disable : R.string.shaders_enable,
+                    pack.enabled ? Action.SECONDARY : Action.PRIMARY, v -> toggle(pack));
+            toggle.setLayoutParams(weightParams(true));
+            actions.addView(toggle);
         }
-        Button delete = pillButton(R.string.shaders_delete, v -> delete(pack));
-        actions.addView(delete, weightParams());
+        MaterialButton delete = actionButton(R.string.shaders_delete, Action.DANGER, v -> delete(pack));
+        delete.setLayoutParams(weightParams(false));
+        actions.addView(delete);
         row.addView(actions);
         return row;
+    }
+
+    private enum Action { PRIMARY, SECONDARY, DANGER }
+
+    private MaterialButton actionButton(int text, Action action, View.OnClickListener listener) {
+        MaterialButton button = new MaterialButton(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setCornerRadius(dp(12));
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setElevation(0f);
+        button.setStateListAnimator(null);
+        button.setMinimumWidth(0);
+        button.setMinimumHeight(0);
+        int fill;
+        int label;
+        if (action == Action.PRIMARY) {
+            fill = colorAccent;
+            label = 0xFFFFFFFF;
+        } else if (action == Action.DANGER) {
+            fill = colorDangerSoft;
+            label = colorDanger;
+        } else {
+            fill = colorDefault;
+            label = colorTextPrimary;
+        }
+        button.setBackgroundTintList(ColorStateList.valueOf(fill));
+        button.setTextColor(label);
+        button.setRippleColor(ColorStateList.valueOf(0x33FFFFFF));
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams heightParams(int width, int heightDp, int topMarginDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                width, dp(heightDp));
+        params.topMargin = dp(topMarginDp);
+        return params;
+    }
+
+    private LinearLayout.LayoutParams weightParams(boolean withEndMargin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        params.topMargin = dp(12);
+        if (withEndMargin) params.setMarginEnd(dp(8));
+        return params;
+    }
+
+    private GradientDrawable rounded(int fill, int radius, int strokeColor, int strokeAlpha, int strokeWidth) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(fill);
+        background.setCornerRadius(radius);
+        if (strokeWidth > 0) {
+            background.setStroke(strokeWidth, withAlpha(strokeColor, strokeAlpha));
+        }
+        return background;
+    }
+
+    private int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
     }
 
     private void toggle(ShaderPackStore.Pack pack) {
