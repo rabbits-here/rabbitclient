@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shaders_title">Rabbit Shaders</string>
-    <string name="shaders_subtitle">Import a Java Edition shader pack. Arke reads it in the game.</string>
+    <string name="shaders_subtitle">Import a Java Edition shader pack. Arke runs it in the game.</string>
     <string name="shaders_no_instance">Select an instance first.</string>
     <string name="shaders_packs_empty">No shader packs yet. Import an Iris or OptiFine pack (.zip).</string>
     <string name="shaders_pack_state">%1$s, %2$s</string>
@@ -15,6 +15,8 @@
     <string name="shaders_imported">Pack added: %1$s</string>
     <string name="shaders_error">%1$s</string>
     <string name="shaders_setup_running">Setting up LeviLamina…</string>
-    <string name="shaders_setup_done">LeviLamina is installed.</string>
+    <string name="shaders_setup_arke_running">Installing Arke…</string>
+    <string name="shaders_setup_arke_failed">Arke setup failed: %1$s</string>
+    <string name="shaders_setup_done">Shaders are ready. Pick a pack in the game settings.</string>
     <string name="shaders_setup_failed">LeviLamina setup failed: %1$s</string>
 </resources>

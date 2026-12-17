@@ -15,7 +15,7 @@
     <string name="home_feature_cape">Cape editor</string>
     <string name="home_feature_cape_desc">Custom capes supported on every server.</string>
     <string name="home_feature_shaders">Java shaders</string>
-    <string name="home_feature_shaders_desc">Early experimental shader support.</string>
+    <string name="home_feature_shaders_desc">Run Java shader packs with Arke.</string>
     <string name="rabbit_selected_build">Installed Minecraft version</string>
     <string name="rabbit_launch_now">Launch</string>
     <string name="rabbit_profile_title">Player profile</string>

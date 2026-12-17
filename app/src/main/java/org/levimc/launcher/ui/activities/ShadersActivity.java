@@ -16,6 +16,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.levimc.launcher.R;
+import org.levimc.launcher.core.packages.Catalog;
+import org.levimc.launcher.core.packages.CatalogModels;
 import org.levimc.launcher.core.packages.InstalledPackages;
 import org.levimc.launcher.core.packages.LeviLamina;
 import org.levimc.launcher.core.packages.PackageService;
@@ -27,6 +29,7 @@ import org.levimc.launcher.core.versions.VersionManager;
 
 import java.io.File;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,9 +38,10 @@ import java.util.concurrent.Executors;
  * Rabbit Shaders: import a Java Edition shader pack and turn packs on and off.
  *
  * Packs go to mods/arke/shaderpacks, where Arke reads them. Arke needs LeviLamina, so this screen
- * installs LeviLamina for the instance when it is missing.
+ * installs LeviLamina and Arke for the instance when they are missing.
  */
 public final class ShadersActivity extends BaseActivity {
+    private static final String ARKE_ID = "github.com/LiteLDev/Arke";
     private static final int REQUEST_IMPORT = 5201;
     private static final int CARD_FILL = 0xCC131922;
     private static final int CARD_STROKE = 0x33FFFFFF;
@@ -59,7 +63,7 @@ public final class ShadersActivity extends BaseActivity {
         store = new ShaderPackStore(version == null ? null : version.modsDir);
         setContentView(buildUi());
         refresh();
-        ensureLeviLamina();
+        ensureShadersReady();
     }
 
     @Override
@@ -284,43 +288,97 @@ public final class ShadersActivity extends BaseActivity {
         });
     }
 
-    /** Installs LeviLamina for the instance when it is missing; Arke needs it. */
-    private void ensureLeviLamina() {
+    /** Installs LeviLamina and Arke for the instance when they are missing; Arke runs the packs. */
+    private void ensureShadersReady() {
         if (version == null || !store.hasInstance()) return;
         io.execute(() -> {
-            if (leviLaminaInstalled()) return;
-            runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_running)));
-            String code;
-            try {
-                code = LeviLamina.install(new Cancel().withTimeout(PackageService.TASK_TIMEOUT_MS),
-                        Listener.NONE, version, "");
-            } catch (Exception error) {
-                String detail = message(error);
-                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_failed, detail)));
-                return;
+            boolean leviLamina = leviLaminaInstalled();
+            boolean arke = arkeInstalled();
+            if (leviLamina && arke) return;
+
+            Cancel cancel = new Cancel().withTimeout(PackageService.TASK_TIMEOUT_MS);
+            if (!leviLamina) {
+                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_running)));
+                String code;
+                try {
+                    code = LeviLamina.install(cancel, Listener.NONE, version, "");
+                } catch (Exception error) {
+                    String detail = message(error);
+                    runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_failed, detail)));
+                    return;
+                }
+                if (code != null && !code.isEmpty()) {
+                    runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_failed, code)));
+                    return;
+                }
             }
-            if (code == null || code.isEmpty()) {
-                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_done)));
-            } else {
-                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_failed, code)));
+
+            if (!arkeInstalled()) {
+                runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_arke_running)));
+                String code;
+                try {
+                    String arkeVersion = arkeVersion();
+                    if (arkeVersion.isEmpty()) {
+                        runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_arke_failed,
+                                "No Android build for this device")));
+                        return;
+                    }
+                    code = PackageService.get().installPackage(cancel, Listener.NONE, version, ARKE_ID, arkeVersion);
+                } catch (Exception error) {
+                    String detail = message(error);
+                    runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_arke_failed, detail)));
+                    return;
+                }
+                if (code != null && !code.isEmpty()) {
+                    runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_arke_failed, code)));
+                    return;
+                }
             }
+            if (isFinishing() || isDestroyed()) return;
+            runOnUiThread(() -> showStatus(getString(R.string.shaders_setup_done)));
         });
+    }
+
+    /** The newest Arke version the catalogue lists for this device. */
+    private String arkeVersion() throws PackageService.Failure {
+        CatalogModels.Pkg pkg = Catalog.get().findPackage(new Cancel().withTimeout(PackageService.TASK_TIMEOUT_MS), ARKE_ID);
+        CatalogModels.Variant variant = pkg.defaultVariant();
+        if (variant == null) return "";
+        List<String> candidates = new ArrayList<>();
+        for (CatalogModels.PackageFile file : variant.sortedFiles()) {
+            if (file.availability(PackageService.rid()) != CatalogModels.Availability.UNAVAILABLE) {
+                candidates.add(file.version);
+            }
+        }
+        return CatalogModels.Versions.pickTargetVersion(candidates);
     }
 
     /** True when the instance has LeviLamina, read from the package list it keeps. */
     private boolean leviLaminaInstalled() {
+        InstalledPackages installed = installedPackages();
+        if (installed != null && installed.leviLamina() != null) return true;
+        return store.leviLaminaInstalled();
+    }
+
+    /** True when the instance has Arke, read from the package list it keeps. */
+    private boolean arkeInstalled() {
+        InstalledPackages installed = installedPackages();
+        if (installed != null && installed.byId(ARKE_ID) != null) return true;
+        return store.arkeInstalled();
+    }
+
+    private InstalledPackages installedPackages() {
         File modsDir = version == null ? null : version.modsDir;
         File instanceDir = modsDir == null ? null : modsDir.getParentFile();
         if (instanceDir != null
                 && (new File(instanceDir, ".lip/state.json").isFile()
                 || new File(instanceDir, "tooth_lock.json").isFile())) {
             try {
-                InstalledPackages installed = InstalledPackages.read(instanceDir);
-                if (installed != null && installed.leviLamina() != null) return true;
+                return InstalledPackages.read(instanceDir);
             } catch (Exception ignored) {
             }
         }
-        return store.leviLaminaInstalled();
+        return null;
     }
 
     private void showStatus(String message) {
