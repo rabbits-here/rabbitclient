@@ -563,6 +563,7 @@ public class ModMenuOverlay {
             }
         });
         modsRecycler.setAdapter(adapter);
+        modsRecycler.addItemDecoration(new ModMenuStickyHeaderDecoration(adapter));
         applyCompactModeLayout(compactMode);
         applyAppearance();
         setupWindowGestures();

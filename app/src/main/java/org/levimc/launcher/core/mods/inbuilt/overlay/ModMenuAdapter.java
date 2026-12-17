@@ -38,6 +38,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     private OnModActionListener listener;
     private ModMenuTheme palette;
     private boolean compactMode;
+    private int version;
 
     public ModMenuAdapter() {
         setHasStableIds(true);
@@ -49,7 +50,15 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         void onFavoriteChanged(UnifiedMod mod, boolean favorite);
     }
 
-    public void refreshTheme() { palette = null; notifyDataSetChanged(); }
+    public void refreshTheme() {
+        palette = null;
+        version++;
+        notifyDataSetChanged();
+    }
+
+    int version() {
+        return version;
+    }
 
     private ModMenuTheme theme(android.content.Context context) {
         if (palette == null) palette = new ModMenuTheme(context);
@@ -63,6 +72,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     public void setCompactMode(boolean compactMode) {
         if (this.compactMode == compactMode) return;
         this.compactMode = compactMode;
+        version++;
         items.clear();
         toggleStates.clear();
         favoriteStates.clear();
@@ -138,11 +148,42 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         toggleStates.putAll(nextToggleStates);
         favoriteStates.clear();
         favoriteStates.putAll(nextFavoriteStates);
+        version++;
         diff.dispatchUpdatesTo(this);
     }
 
     public boolean isGroupHeader(int position) {
         return position >= 0 && position < items.size() && items.get(position).isGroup();
+    }
+
+    public int groupPositionFor(int position) {
+        if (position < 0 || position >= items.size()) return RecyclerView.NO_POSITION;
+        for (int i = position; i >= 0; i--) {
+            if (items.get(i).isGroup()) return i;
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
+    public int nextGroupPosition(int position) {
+        for (int i = position + 1; i < items.size(); i++) {
+            if (items.get(i).isGroup()) return i;
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
+    public GroupViewHolder createStickyGroupViewHolder(ViewGroup parent) {
+        return (GroupViewHolder) onCreateViewHolder(parent, VIEW_TYPE_GROUP);
+    }
+
+    public void bindStickyGroupHeader(GroupViewHolder holder, int position) {
+        if (position < 0 || position >= items.size()) return;
+        MenuItem item = items.get(position);
+        if (item.isGroup()) bindGroup(holder, item);
+    }
+
+    public int stickyHeaderBackground(android.content.Context context) {
+        ModMenuTheme t = theme(context);
+        return ModMenuTheme.mix(t.surface, t.accent, 0.09f);
     }
 
     @NonNull
@@ -199,16 +240,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         MenuItem item = items.get(position);
         ModMenuTheme theme = theme(holder.itemView.getContext());
         if (item.isGroup()) {
-            GroupViewHolder group = (GroupViewHolder) holder;
-            group.title.setText(item.groupName);
-            group.title.setTextColor(theme.text);
-            group.title.setTextSize(11 * ModMenuTheme.textRatio(group.title.getContext()));
-            group.bar.setBackground(theme.shape(theme.accent, 999, false));
-            group.count.setText(String.valueOf(item.groupCount));
-            group.count.setTextColor(theme.secondary);
-            group.count.setTextSize(10 * ModMenuTheme.textRatio(group.count.getContext()));
-            group.count.setBackground(theme.shape(ModMenuTheme.mix(theme.raised, theme.accent, 0.16f), 999, true));
-            group.divider.setBackgroundColor(ModMenuTheme.mix(theme.outline, theme.accent, 0.40f));
+            bindGroup((GroupViewHolder) holder, item);
             return;
         }
         ModViewHolder row = (ModViewHolder) holder;
@@ -285,6 +317,19 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         return compactMode ? VIEW_TYPE_MOD_COMPACT : VIEW_TYPE_MOD;
     }
 
+    private void bindGroup(GroupViewHolder group, MenuItem item) {
+        ModMenuTheme groupTheme = theme(group.itemView.getContext());
+        group.title.setText(item.groupName);
+        group.title.setTextColor(groupTheme.text);
+        group.title.setTextSize(11 * ModMenuTheme.textRatio(group.title.getContext()));
+        group.bar.setBackground(groupTheme.shape(groupTheme.accent, 999, false));
+        group.count.setText(String.valueOf(item.groupCount));
+        group.count.setTextColor(groupTheme.secondary);
+        group.count.setTextSize(10 * ModMenuTheme.textRatio(group.count.getContext()));
+        group.count.setBackground(groupTheme.shape(ModMenuTheme.mix(groupTheme.raised, groupTheme.accent, 0.16f), 999, true));
+        group.divider.setBackgroundColor(ModMenuTheme.mix(groupTheme.outline, groupTheme.accent, 0.40f));
+    }
+
     private void updateFavoriteView(ModViewHolder holder, boolean favorite) {
         ModMenuTheme theme = theme(holder.itemView.getContext());
         holder.favoriteBtn.setImageResource(favorite ? R.drawable.ic_star : R.drawable.ic_modmenu_star);
@@ -359,13 +404,13 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         }
     }
 
-    static class GroupViewHolder extends RecyclerView.ViewHolder {
+    public static class GroupViewHolder extends RecyclerView.ViewHolder {
         TextView title;
         TextView count;
         View bar;
         View divider;
 
-        GroupViewHolder(View itemView, View bar, TextView title, TextView count, View divider) {
+        public GroupViewHolder(View itemView, View bar, TextView title, TextView count, View divider) {
             super(itemView);
             this.bar = bar;
             this.title = title;
