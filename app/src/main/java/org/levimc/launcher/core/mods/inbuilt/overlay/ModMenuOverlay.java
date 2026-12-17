@@ -1017,7 +1017,7 @@ public class ModMenuOverlay {
         updateNavigationItem(navModules, compactNavModules, activeSection == MenuSection.MODULES);
         updateNavigationItem(navSettings, compactNavSettings, activeSection == MenuSection.SETTINGS);
         updateNavigationItem(navHudEditor, compactNavHudEditor, activeSection == MenuSection.HUD_EDITOR);
-        if (modsRecycler != null) modsRecycler.setPadding(dp(7), 0, dp(7), dp(18));
+        if (modsRecycler != null) modsRecycler.setPadding(dp(7), 0, dp(7), dp(40));
         updateMenuGeometry();
     }
 
@@ -1482,8 +1482,10 @@ public class ModMenuOverlay {
             modMenuSidebar.setLayoutParams(sidebarParams);
         }
         int padding = dp(sidebarCollapsed ? 4 : 8);
-        if (modMenuSidebar.getPaddingLeft() != padding || modMenuSidebar.getPaddingRight() != padding) {
-            modMenuSidebar.setPadding(padding, 0, padding, 0);
+        int paddingTop = dp(6);
+        if (modMenuSidebar.getPaddingLeft() != padding || modMenuSidebar.getPaddingRight() != padding
+                || modMenuSidebar.getPaddingTop() != paddingTop) {
+            modMenuSidebar.setPadding(padding, paddingTop, padding, 0);
         }
         if (navigationChanged || overlayView.findViewById(R.id.menu_brand_labels).getVisibility() != (collapsed ? View.GONE : View.VISIBLE)) {
             ((android.widget.LinearLayout) overlayView.findViewById(R.id.menu_brand)).setGravity(

@@ -1,7 +1,7 @@
 package org.levimc.launcher.core.mods.inbuilt.overlay;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -69,19 +70,21 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     }
 
     public void updateMods(List<UnifiedMod> mods, Set<String> favoriteKeys) {
+        Map<String, Integer> groupCounts = new HashMap<>();
+        for (UnifiedMod mod : mods) {
+            groupCounts.put(mod.getGroupId(), groupCounts.getOrDefault(mod.getGroupId(), 0) + 1);
+        }
         List<MenuItem> nextItems = new ArrayList<>();
         Map<String, Boolean> nextToggleStates = new HashMap<>();
         Map<String, Boolean> nextFavoriteStates = new HashMap<>();
         String lastGroupId = null;
         for (UnifiedMod mod : mods) {
             boolean firstInGroup = !Objects.equals(mod.getGroupId(), lastGroupId);
-            if (!compactMode && firstInGroup) {
-                nextItems.add(MenuItem.group(mod.getGroupId(), mod.getGroupName()));
+            if (firstInGroup) {
+                nextItems.add(MenuItem.group(mod.getGroupId(), mod.getGroupName(),
+                    groupCounts.getOrDefault(mod.getGroupId(), 0)));
             }
-            boolean showGroupLabel = compactMode
-                && firstInGroup
-                && mod.getSource() == UnifiedMod.Source.EXTERNAL;
-            nextItems.add(MenuItem.mod(mod, showGroupLabel));
+            nextItems.add(MenuItem.mod(mod));
             lastGroupId = mod.getGroupId();
             nextToggleStates.put(mod.getStableKey(), mod.isEnabled());
             nextFavoriteStates.put(mod.getStableKey(),
@@ -114,14 +117,14 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 MenuItem newItem = nextItems.get(newItemPosition);
                 if (oldItem.isGroup() || newItem.isGroup()) {
                     return oldItem.isGroup() == newItem.isGroup()
-                        && Objects.equals(oldItem.groupName, newItem.groupName);
+                        && Objects.equals(oldItem.groupName, newItem.groupName)
+                        && oldItem.groupCount == newItem.groupCount;
                 }
                 String oldKey = oldItem.mod.getStableKey();
                 String newKey = newItem.mod.getStableKey();
                 return Objects.equals(oldItem.mod.getName(), newItem.mod.getName())
                     && Objects.equals(oldItem.mod.getDescription(), newItem.mod.getDescription())
                     && oldItem.mod.hasConfig() == newItem.mod.hasConfig()
-                    && oldItem.showGroupLabel == newItem.showGroupLabel
                     && oldToggleStates.getOrDefault(oldKey, false)
                         .equals(nextToggleStates.getOrDefault(newKey, false))
                     && oldFavoriteStates.getOrDefault(oldKey, false)
@@ -146,21 +149,42 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         if (viewType == VIEW_TYPE_GROUP) {
-            TextView title = new TextView(parent.getContext());
-            float density = parent.getResources().getDisplayMetrics().density;
+            Context context = ModMenuTheme.wrap(parent.getContext());
+            ModMenuTheme theme = theme(context);
+            LinearLayout root = new LinearLayout(context);
+            root.setOrientation(LinearLayout.VERTICAL);
             RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int) (24 * density));
-            params.setMargins((int) (8 * density), (int) (2 * density),
-                (int) (8 * density), 0);
-            title.setLayoutParams(params);
-            title.setGravity(Gravity.CENTER_VERTICAL);
-            title.setPadding((int) (6 * density), 0, (int) (6 * density), 0);
-            title.setTextColor(theme(parent.getContext()).secondary);
-            title.setTextSize(10);
-            title.setTypeface(null, Typeface.BOLD);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.setMargins(theme.dp(4), theme.dp(6), theme.dp(4), theme.dp(2));
+            root.setLayoutParams(params);
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(theme.dp(8), theme.dp(5), theme.dp(8), theme.dp(4));
+            root.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            View bar = new View(context);
+            row.addView(bar, new LinearLayout.LayoutParams(theme.dp(4), theme.dp(14)));
+            TextView title = theme.label("", 11, true);
+            title.setAllCaps(true);
+            title.setLetterSpacing(0.06f);
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
-            return new GroupViewHolder(title);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            titleParams.setMarginStart(theme.dp(8));
+            row.addView(title, titleParams);
+            TextView count = theme.label("", 10, false);
+            count.setGravity(Gravity.CENTER);
+            count.setPadding(theme.dp(7), theme.dp(2), theme.dp(7), theme.dp(2));
+            LinearLayout.LayoutParams countParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            countParams.setMarginStart(theme.dp(8));
+            row.addView(count, countParams);
+            View divider = new View(context);
+            root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, theme.dp(1))));
+            return new GroupViewHolder(root, bar, title, count, divider);
         }
 
         int layout = viewType == VIEW_TYPE_MOD_COMPACT
@@ -177,24 +201,27 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         if (item.isGroup()) {
             GroupViewHolder group = (GroupViewHolder) holder;
             group.title.setText(item.groupName);
-            group.title.setTextColor(theme.accent);
+            group.title.setTextColor(theme.text);
             group.title.setTextSize(11 * ModMenuTheme.textRatio(group.title.getContext()));
+            group.bar.setBackground(theme.shape(theme.accent, 999, false));
+            group.count.setText(String.valueOf(item.groupCount));
+            group.count.setTextColor(theme.secondary);
+            group.count.setTextSize(10 * ModMenuTheme.textRatio(group.count.getContext()));
+            group.count.setBackground(theme.shape(ModMenuTheme.mix(theme.raised, theme.accent, 0.16f), 999, true));
+            group.divider.setBackgroundColor(ModMenuTheme.mix(theme.outline, theme.accent, 0.40f));
             return;
         }
         ModViewHolder row = (ModViewHolder) holder;
         UnifiedMod mod = item.mod;
         row.name.setTextSize(12 * ModMenuTheme.textRatio(row.name.getContext()));
-        row.description.setTextSize(10.5f * ModMenuTheme.textRatio(row.description.getContext()));
         row.name.setText(mod.getName());
         row.name.setTextColor(theme.text);
-        row.description.setText(mod.getDescription() == null || mod.getDescription().isEmpty() ? mod.getGroupName() : mod.getDescription());
+        String modDescription = mod.getDescription();
+        boolean hasDescription = modDescription != null && !modDescription.trim().isEmpty();
+        row.description.setText(hasDescription ? modDescription : "");
+        row.description.setVisibility(hasDescription ? View.VISIBLE : View.GONE);
         row.description.setTextColor(theme.secondary);
-        if (row.groupText != null) {
-            row.groupText.setText(mod.getGroupName());
-            row.groupText.setTextColor(theme.secondary);
-            row.groupText.setTextSize(10 * ModMenuTheme.textRatio(row.groupText.getContext()));
-            row.groupText.setVisibility(item.showGroupLabel ? View.VISIBLE : View.GONE);
-        }
+        row.description.setTextSize(10 * ModMenuTheme.textRatio(row.description.getContext()));
         row.icon.setImageResource(mod.getSource() == UnifiedMod.Source.INBUILT ? ModIconHelper.getModIcon(mod.getId()) : R.drawable.ic_modmenu_layers);
         row.icon.setImageTintList(mod.getSource() == UnifiedMod.Source.EXTERNAL ? ColorStateList.valueOf(theme.secondary) : null);
         row.icon.setColorFilter(null);
@@ -305,22 +332,22 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     private static class MenuItem {
         final String groupId;
         final String groupName;
+        final int groupCount;
         final UnifiedMod mod;
-        final boolean showGroupLabel;
 
-        private MenuItem(String groupId, String groupName, UnifiedMod mod, boolean showGroupLabel) {
+        private MenuItem(String groupId, String groupName, int groupCount, UnifiedMod mod) {
             this.groupId = groupId;
             this.groupName = groupName;
+            this.groupCount = groupCount;
             this.mod = mod;
-            this.showGroupLabel = showGroupLabel;
         }
 
-        static MenuItem group(String groupId, String groupName) {
-            return new MenuItem(groupId, groupName, null, false);
+        static MenuItem group(String groupId, String groupName, int groupCount) {
+            return new MenuItem(groupId, groupName, groupCount, null);
         }
 
-        static MenuItem mod(UnifiedMod mod, boolean showGroupLabel) {
-            return new MenuItem(null, null, mod, showGroupLabel);
+        static MenuItem mod(UnifiedMod mod) {
+            return new MenuItem(null, null, 0, mod);
         }
 
         boolean isGroup() {
@@ -334,10 +361,16 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     static class GroupViewHolder extends RecyclerView.ViewHolder {
         TextView title;
+        TextView count;
+        View bar;
+        View divider;
 
-        GroupViewHolder(View itemView) {
+        GroupViewHolder(View itemView, View bar, TextView title, TextView count, View divider) {
             super(itemView);
-            title = (TextView) itemView;
+            this.bar = bar;
+            this.title = title;
+            this.count = count;
+            this.divider = divider;
         }
     }
 
@@ -347,7 +380,6 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         TextView description;
         ModMenuToggle toggle;
         TextView statusText;
-        TextView groupText;
         ImageButton favoriteBtn;
         ImageButton configBtn;
 
@@ -358,7 +390,6 @@ public class ModMenuAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             description = itemView.findViewById(R.id.mod_card_description);
             toggle = itemView.findViewById(R.id.mod_card_toggle);
             statusText = itemView.findViewById(R.id.mod_card_status);
-            groupText = itemView.findViewById(R.id.mod_card_group);
             favoriteBtn = itemView.findViewById(R.id.mod_card_favorite);
             configBtn = itemView.findViewById(R.id.mod_card_config);
         }
