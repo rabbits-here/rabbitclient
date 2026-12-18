@@ -368,10 +368,11 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <LinearLayout
+                <org.levimc.launcher.ui.widget.EqualHeightRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -480,12 +481,13 @@
                             android:textColor="@color/pane_text_dim"
                             android:textSize="10sp" />
                     </LinearLayout>
-                </LinearLayout>
+                </org.levimc.launcher.ui.widget.EqualHeightRow>
 
-                <LinearLayout
+                <org.levimc.launcher.ui.widget.EqualHeightRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -594,7 +596,7 @@
                             android:textColor="@color/pane_text_dim"
                             android:textSize="10sp" />
                     </LinearLayout>
-                </LinearLayout>
+                </org.levimc.launcher.ui.widget.EqualHeightRow>
             </LinearLayout>
 
             <!-- Player profile card. -->

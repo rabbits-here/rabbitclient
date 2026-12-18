@@ -18,6 +18,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.content.res.ResourcesCompat;
 
 import com.google.android.material.button.MaterialButton;
 
@@ -53,6 +54,7 @@ public final class ShadersActivity extends BaseActivity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private ShaderPackStore store;
     private GameVersion version;
+    private Typeface font;
     private LinearLayout packsContainer;
     private LinearLayout emptyState;
     private TextView packsCount;
@@ -75,6 +77,7 @@ public final class ShadersActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         resolveColors();
+        font = ResourcesCompat.getFont(this, R.font.misans);
         VersionManager versionManager = VersionManager.get(this);
         version = versionManager == null ? null : versionManager.getSelectedVersion();
         store = new ShaderPackStore(version == null ? null : version.modsDir);
@@ -87,6 +90,10 @@ public final class ShadersActivity extends BaseActivity {
     protected void onDestroy() {
         io.shutdownNow();
         super.onDestroy();
+    }
+
+    private void setFont(TextView view, int style) {
+        view.setTypeface(font == null ? Typeface.defaultFromStyle(style) : Typeface.create(font, style));
     }
 
     private void resolveColors() {
@@ -118,7 +125,7 @@ public final class ShadersActivity extends BaseActivity {
         title.setText(R.string.shaders_title);
         title.setTextColor(colorAccentText);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        setFont(title, Typeface.BOLD);
         title.setIncludeFontPadding(false);
         content.addView(title);
 
@@ -177,7 +184,7 @@ public final class ShadersActivity extends BaseActivity {
         sectionTitle.setText(R.string.shaders_packs_title);
         sectionTitle.setTextColor(colorTextPrimary);
         sectionTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        sectionTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        setFont(sectionTitle, Typeface.BOLD);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         sectionTitle.setLayoutParams(titleParams);
@@ -186,7 +193,7 @@ public final class ShadersActivity extends BaseActivity {
         packsCount = new TextView(this);
         packsCount.setTextColor(colorAccentText);
         packsCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        packsCount.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        setFont(packsCount, Typeface.BOLD);
         packsCount.setBackground(rounded(colorAccentSoft, dp(999), 0, 0, 0));
         packsCount.setPadding(dp(9), dp(3), dp(9), dp(3));
         packsCount.setText("0");
@@ -256,7 +263,7 @@ public final class ShadersActivity extends BaseActivity {
         name.setText(pack.name);
         name.setTextColor(colorTextPrimary);
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        name.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        setFont(name, Typeface.BOLD);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(
@@ -268,7 +275,7 @@ public final class ShadersActivity extends BaseActivity {
         TextView chip = new TextView(this);
         chip.setText(pack.enabled ? R.string.shaders_pack_enabled : R.string.shaders_pack_disabled);
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        setFont(chip, Typeface.NORMAL);
         chip.setTextColor(pack.enabled ? 0xFFFFFFFF : colorTextSecondary);
         chip.setBackground(rounded(pack.enabled ? colorAccent : colorDefault, dp(999), 0, 0, 0));
         chip.setPadding(dp(9), dp(3), dp(9), dp(3));
@@ -305,7 +312,7 @@ public final class ShadersActivity extends BaseActivity {
         button.setText(text);
         button.setAllCaps(false);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        setFont(button, Typeface.NORMAL);
         button.setCornerRadius(dp(12));
         button.setInsetTop(0);
         button.setInsetBottom(0);
