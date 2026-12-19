@@ -133,6 +133,7 @@ public final class ShadersActivity extends BaseActivity {
         subtitle.setText(R.string.shaders_subtitle);
         subtitle.setTextColor(colorTextSecondary);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setFont(subtitle, Typeface.NORMAL);
         subtitle.setLineSpacing(dp(2), 1f);
         subtitle.setPadding(0, dp(6), 0, 0);
         content.addView(subtitle);
@@ -140,6 +141,7 @@ public final class ShadersActivity extends BaseActivity {
         statusText = new TextView(this);
         statusText.setTextColor(colorAccentText);
         statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setFont(statusText, Typeface.NORMAL);
         statusText.setPadding(dp(14), dp(12), dp(14), dp(12));
         statusText.setBackground(rounded(colorAccentSoft, dp(14), colorAccent, 0x33, dp(1)));
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
@@ -155,6 +157,7 @@ public final class ShadersActivity extends BaseActivity {
         hint.setText(R.string.shaders_packs_hint);
         hint.setTextColor(colorTextSecondary);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setFont(hint, Typeface.NORMAL);
         hint.setGravity(Gravity.CENTER);
         hint.setLineSpacing(dp(2), 1f);
         hint.setPadding(dp(6), dp(14), dp(6), 0);
@@ -223,6 +226,7 @@ public final class ShadersActivity extends BaseActivity {
         emptyText.setText(R.string.shaders_packs_empty);
         emptyText.setTextColor(colorTextSecondary);
         emptyText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setFont(emptyText, Typeface.NORMAL);
         emptyText.setGravity(Gravity.CENTER);
         emptyText.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(
@@ -286,6 +290,7 @@ public final class ShadersActivity extends BaseActivity {
         detail.setText(android.text.format.Formatter.formatShortFileSize(this, pack.bytes));
         detail.setTextColor(colorTextSecondary);
         detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setFont(detail, Typeface.NORMAL);
         detail.setPadding(0, dp(4), 0, 0);
         row.addView(detail);
 
