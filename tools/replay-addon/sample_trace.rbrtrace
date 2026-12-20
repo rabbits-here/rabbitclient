@@ -1,0 +1,8 @@
+{"format":"RBRTRACE1","addonVersion":"1.0.0","moduleVersion":"1.17.0","minecraftVersion":"","world":"","player":"Steve","dimension":"minecraft:overworld","recordedAtMs":1766188800000,"tickRate":20,"sampleIntervalTicks":2}
+{"t":0,"k":"player","x":0.5,"y":64,"z":0.5,"yaw":0,"pitch":0,"dim":"minecraft:overworld","vx":0,"vy":0,"vz":0,"slot":0}
+{"t":2,"k":"player","x":0.9,"y":64,"z":0.5,"yaw":5,"pitch":-2,"dim":"minecraft:overworld","vx":0.2,"vy":0,"vz":0,"slot":0}
+{"t":4,"k":"break","block":"minecraft:grass_block","x":1,"y":63,"z":0,"dim":"minecraft:overworld","player":"Steve"}
+{"t":6,"k":"place","block":"minecraft:dirt","x":1,"y":63,"z":0,"dim":"minecraft:overworld","player":"Steve"}
+{"t":8,"k":"entity_spawn","id":"7","type":"minecraft:pig","x":3.5,"y":64,"z":0.5,"dim":"minecraft:overworld"}
+{"t":20,"k":"world","timeOfDay":6000,"dim":"minecraft:overworld"}
+{"t":22,"k":"note","note":"recording_stopped"}

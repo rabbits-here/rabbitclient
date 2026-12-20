@@ -22,14 +22,40 @@ class ReplayCatalog(context: Context) {
     @Synchronized
     fun list(): List<ReplayClip> = library.list()
 
-    /** Import an existing replay with Android's Storage Access Framework URI. */
+    /**
+     * Import an existing replay with Android's Storage Access Framework URI.
+     * A `.rbrtrace` file from the Bedrock Script API add-on recorder is converted into a
+     * `.rbr` file in the library. Other files are imported unchanged.
+     */
     @Synchronized
     @Throws(IOException::class)
     fun importReplay(uri: Uri): ReplayClip {
         val displayName = queryDisplayName(uri) ?: "imported-replay.${ReplayConstants.EXT_FLRREPLAY}"
         val input = appContext.contentResolver.openInputStream(uri)
             ?: throw IOException("Android could not open the selected replay")
+        if (AddonTraceImporter.isTraceName(displayName)) {
+            val text = input.use { readTraceText(it) }
+            val result = AddonTraceImporter.convert(text, displayName, library.directory())
+            return ReplayClip(
+                result.file, result.file.length(), result.file.lastModified(), ReplayConstants.EXT_RBR
+            )
+        }
         return library.importStream(displayName, input)
+    }
+
+    private fun readTraceText(input: java.io.InputStream): String {
+        val maxBytes = AddonTraceImporter.MAX_TRACE_CHARS * 4 + 1
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(16 * 1024)
+        while (true) {
+            val count = input.read(chunk)
+            if (count < 0) break
+            buffer.write(chunk, 0, count)
+            if (buffer.size() > maxBytes) {
+                throw IOException("Add-on trace is too large")
+            }
+        }
+        return String(buffer.toByteArray(), Charsets.UTF_8)
     }
 
     @Synchronized

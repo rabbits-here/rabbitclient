@@ -1,0 +1,443 @@
+/**
+ * Rabbit Replay Recorder — Bedrock behavior pack script.
+ *
+ * Uses only the stable @minecraft/server API (1.17.0, Minecraft 1.21.60+).
+ * Records a PARTIAL trace: sampled player pose, player block break/place, nearby entity
+ * spawn/remove/hurt, and world time. It does not record client packets, full block state,
+ * inventory, FOV, or anything outside the loaded area.
+ *
+ * Commands (cheats must be on):
+ *   /scriptevent rbr:start    start a new recording
+ *   /scriptevent rbr:stop     stop and save the trace in world dynamic properties
+ *   /scriptevent rbr:status   show recording state and event count
+ *   /scriptevent rbr:export   print the trace to chat in RBR| chunks (copy them to a file)
+ *   /scriptevent rbr:clear    delete the stored trace
+ *   /scriptevent rbr:help     show these commands
+ */
+import { world, system } from "@minecraft/server";
+import * as Trace from "./trace.js";
+
+const SAMPLE_INTERVAL = Trace.SAMPLE_INTERVAL_TICKS;
+const ENTITY_RADIUS = 64;
+const ENTITY_RADIUS_SQ = ENTITY_RADIUS * ENTITY_RADIUS;
+const PREFIX = "[Rabbit Replay] ";
+
+let trace = null;
+let active = false;
+let startTick = 0;
+let ownerName = "";
+let ownerId = "";
+let sampleRun = null;
+let worldRun = null;
+let limitStopped = false;
+
+function tick() {
+  const value = system.currentTick - startTick;
+  return value < 0 ? 0 : value;
+}
+
+function subscribe(signal, handler) {
+  try {
+    if (signal && typeof signal.subscribe === "function") signal.subscribe(handler);
+  } catch (ignored) {
+  }
+}
+
+function allPlayers() {
+  try {
+    return world.getAllPlayers();
+  } catch (ignored) {
+    return [];
+  }
+}
+
+function ownerPlayer() {
+  if (!ownerId) return null;
+  const list = allPlayers();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === ownerId) return list[i];
+  }
+  return null;
+}
+
+function distanceSq(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const dz = a.z - b.z;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+function nearOwner(location, player) {
+  try {
+    return distanceSq(location, player.location) <= ENTITY_RADIUS_SQ;
+  } catch (ignored) {
+    return false;
+  }
+}
+
+function blockId(block) {
+  try {
+    if (block && block.typeId) return String(block.typeId);
+  } catch (ignored) {
+  }
+  try {
+    return String(block.type.id);
+  } catch (ignored) {
+    return "unknown";
+  }
+}
+
+function dimensionId(dimension) {
+  try {
+    return String(dimension.id);
+  } catch (ignored) {
+    return "";
+  }
+}
+
+function record(event) {
+  if (!active || trace === null) return false;
+  if (trace.events.length >= Trace.MAX_EVENTS) {
+    if (!limitStopped) {
+      limitStopped = true;
+      Trace.addNote(trace, "event_limit_reached", tick());
+      world.sendMessage(PREFIX + "Event limit reached (" + Trace.MAX_EVENTS + "). Recording stopped.");
+      stopRecording(true);
+    }
+    return false;
+  }
+  return Trace.addEvent(trace, event);
+}
+
+// ------------------------------------------------------------------ samples
+
+function samplePlayer() {
+  if (!active) return;
+  const player = ownerPlayer();
+  if (!player) return;
+  try {
+    const rot = player.getRotation();
+    const event = {
+      t: tick(),
+      k: "player",
+      x: player.location.x,
+      y: player.location.y,
+      z: player.location.z,
+      yaw: rot.y,
+      pitch: rot.x,
+      dim: dimensionId(player.dimension),
+    };
+    try {
+      const velocity = player.getVelocity();
+      event.vx = velocity.x;
+      event.vy = velocity.y;
+      event.vz = velocity.z;
+    } catch (ignored) {
+    }
+    try {
+      event.slot = player.selectedSlotIndex;
+    } catch (ignored) {
+    }
+    record(event);
+  } catch (ignored) {
+  }
+}
+
+function sampleWorld() {
+  if (!active) return;
+  const player = ownerPlayer();
+  if (!player) return;
+  try {
+    if (typeof world.getTimeOfDay !== "function") return;
+    record({
+      t: tick(),
+      k: "world",
+      timeOfDay: world.getTimeOfDay(),
+      dim: dimensionId(player.dimension),
+    });
+  } catch (ignored) {
+  }
+}
+
+// ------------------------------------------------------------------ game events
+
+subscribe(world.afterEvents.playerBreakBlock, function (event) {
+  if (!active || !event || !event.player || event.player.name !== ownerName) return;
+  try {
+    record({
+      t: tick(),
+      k: "break",
+      block: event.brokenBlockPermutation ? String(event.brokenBlockPermutation.type.id) : "unknown",
+      x: event.block.location.x,
+      y: event.block.location.y,
+      z: event.block.location.z,
+      dim: dimensionId(event.player.dimension),
+      player: event.player.name,
+    });
+  } catch (ignored) {
+  }
+});
+
+subscribe(world.afterEvents.playerPlaceBlock, function (event) {
+  if (!active || !event || !event.player || event.player.name !== ownerName) return;
+  try {
+    record({
+      t: tick(),
+      k: "place",
+      block: blockId(event.block),
+      x: event.block.location.x,
+      y: event.block.location.y,
+      z: event.block.location.z,
+      dim: dimensionId(event.player.dimension),
+      player: event.player.name,
+    });
+  } catch (ignored) {
+  }
+});
+
+subscribe(world.afterEvents.entitySpawn, function (event) {
+  if (!active || !event || !event.entity) return;
+  const player = ownerPlayer();
+  if (!player) return;
+  try {
+    if (event.entity.typeId === "minecraft:player") return;
+    if (!nearOwner(event.entity.location, player)) return;
+    record({
+      t: tick(),
+      k: "entity_spawn",
+      id: String(event.entity.id),
+      type: String(event.entity.typeId),
+      x: event.entity.location.x,
+      y: event.entity.location.y,
+      z: event.entity.location.z,
+      dim: dimensionId(event.entity.dimension),
+    });
+  } catch (ignored) {
+  }
+});
+
+subscribe(world.afterEvents.entityRemove, function (event) {
+  if (!active || !event) return;
+  const player = ownerPlayer();
+  if (!player) return;
+  try {
+    if (event.typeId === "minecraft:player") return;
+    if (event.entityLocation && !nearOwner(event.entityLocation, player)) return;
+    record({
+      t: tick(),
+      k: "entity_remove",
+      id: String(event.removedEntityId || ""),
+      type: String(event.typeId || ""),
+      dim: dimensionId(player.dimension),
+    });
+  } catch (ignored) {
+  }
+});
+
+subscribe(world.afterEvents.entityHurt, function (event) {
+  if (!active || !event || !event.hurtEntity) return;
+  const player = ownerPlayer();
+  if (!player) return;
+  try {
+    if (event.hurtEntity.typeId === "minecraft:player") return;
+    if (!nearOwner(event.hurtEntity.location, player)) return;
+    record({
+      t: tick(),
+      k: "entity_hurt",
+      id: String(event.hurtEntity.id),
+      type: String(event.hurtEntity.typeId),
+      damage: event.damage,
+      cause: event.damageSource ? String(event.damageSource.cause || "") : "",
+      dim: dimensionId(event.hurtEntity.dimension),
+    });
+  } catch (ignored) {
+  }
+});
+
+subscribe(world.afterEvents.playerLeave, function (event) {
+  if (!active || !event) return;
+  if (event.playerName !== ownerName) return;
+  stopRecording(true);
+});
+
+// ------------------------------------------------------------------ storage
+
+function clearPersisted() {
+  try {
+    const count = Number(world.getDynamicProperty("rbr:count") || 0);
+    for (let i = 0; i < count; i++) {
+      world.setDynamicProperty("rbr:c" + i, undefined);
+    }
+    world.setDynamicProperty("rbr:count", 0);
+  } catch (ignored) {
+  }
+}
+
+function persistTrace(text) {
+  try {
+    if (text.length > Trace.MAX_PERSIST_CHARS) {
+      world.sendMessage(PREFIX + "Trace is too large to save in the world (" + text.length +
+        " chars). Use /scriptevent rbr:export before you leave.");
+      return false;
+    }
+    const chunks = Trace.splitChunks(text, Trace.PERSIST_CHUNK_SIZE);
+    const oldCount = Number(world.getDynamicProperty("rbr:count") || 0);
+    for (let i = 0; i < chunks.length; i++) {
+      world.setDynamicProperty("rbr:c" + i, chunks[i]);
+    }
+    for (let j = chunks.length; j < oldCount; j++) {
+      world.setDynamicProperty("rbr:c" + j, undefined);
+    }
+    world.setDynamicProperty("rbr:count", chunks.length);
+    return true;
+  } catch (error) {
+    world.sendMessage(PREFIX + "Could not save trace: " + error);
+    return false;
+  }
+}
+
+function loadPersisted() {
+  try {
+    const count = Number(world.getDynamicProperty("rbr:count") || 0);
+    if (!count) return null;
+    let text = "";
+    for (let i = 0; i < count; i++) {
+      const part = world.getDynamicProperty("rbr:c" + i);
+      if (typeof part !== "string") return null;
+      text += part;
+    }
+    return text.length > 0 ? text : null;
+  } catch (ignored) {
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------ recording control
+
+function startRecording() {
+  if (active) {
+    world.sendMessage(PREFIX + "Already recording. Use /scriptevent rbr:stop first.");
+    return;
+  }
+  const players = allPlayers();
+  if (players.length === 0) {
+    world.sendMessage(PREFIX + "No player found. Join the world first.");
+    return;
+  }
+  const owner = players[0];
+  ownerName = owner.name;
+  ownerId = owner.id;
+  startTick = system.currentTick;
+  limitStopped = false;
+  trace = Trace.createTrace({
+    player: ownerName,
+    dimension: dimensionId(owner.dimension),
+    recordedAtMs: Date.now(),
+  });
+  active = true;
+  sampleRun = system.runInterval(samplePlayer, SAMPLE_INTERVAL);
+  worldRun = system.runInterval(sampleWorld, 20);
+  samplePlayer();
+  world.sendMessage(PREFIX + "Recording started for " + ownerName + ". Sample every " +
+    SAMPLE_INTERVAL + " ticks, max " + Trace.MAX_EVENTS + " events.");
+}
+
+function stopRecording(save) {
+  if (!active) return;
+  const wasActive = active;
+  active = false;
+  if (sampleRun !== null) {
+    try {
+      system.clearRun(sampleRun);
+    } catch (ignored) {
+    }
+    sampleRun = null;
+  }
+  if (worldRun !== null) {
+    try {
+      system.clearRun(worldRun);
+    } catch (ignored) {
+    }
+    worldRun = null;
+  }
+  if (!wasActive || trace === null) return;
+  if (!limitStopped) Trace.addNote(trace, "recording_stopped", tick());
+  const text = Trace.serializeTrace(trace);
+  if (save) persistTrace(text);
+  world.sendMessage(PREFIX + "Recording stopped: " + trace.events.length + " events, " +
+    text.length + " chars. Use /scriptevent rbr:export to copy the trace to chat.");
+}
+
+function exportTrace() {
+  if (trace === null) {
+    const saved = loadPersisted();
+    if (saved) {
+      try {
+        trace = Trace.parseTraceText(saved);
+      } catch (ignored) {
+        trace = null;
+      }
+    }
+  }
+  if (trace === null) {
+    world.sendMessage(PREFIX + "No trace to export. Record first with /scriptevent rbr:start.");
+    return;
+  }
+  const text = Trace.serializeTrace(trace);
+  const lines = Trace.chatLines(text);
+  for (let i = 0; i < lines.length; i++) {
+    world.sendMessage(lines[i]);
+  }
+  world.sendMessage(PREFIX + "Export sent: " + trace.events.length + " events in " +
+    (lines.length - 1) + " chat lines. Copy every line that starts with " + Trace.CHAT_PREFIX +
+    " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
+}
+
+function sendStatus() {
+  const state = active ? "recording" : "idle";
+  if (trace === null) {
+    world.sendMessage(PREFIX + "Status: " + state + ", no trace in memory.");
+    return;
+  }
+  const text = Trace.serializeTrace(trace);
+  world.sendMessage(PREFIX + "Status: " + state + ", player " + (trace.header.player || "?") +
+    ", events " + trace.events.length + ", chars " + text.length + ".");
+}
+
+// ------------------------------------------------------------------ commands
+
+subscribe(system.afterEvents.scriptEventReceive, function (event) {
+  if (!event || !event.id || event.id.indexOf("rbr:") !== 0) return;
+  const command = event.id.slice(4).toLowerCase();
+  try {
+    if (command === "start") {
+      startRecording();
+    } else if (command === "stop") {
+      if (!active) {
+        world.sendMessage(PREFIX + "Not recording.");
+      } else {
+        stopRecording(true);
+      }
+    } else if (command === "status") {
+      sendStatus();
+    } else if (command === "export") {
+      exportTrace();
+    } else if (command === "clear") {
+      if (active) stopRecording(false);
+      trace = null;
+      clearPersisted();
+      world.sendMessage(PREFIX + "Trace cleared.");
+    } else if (command === "help") {
+      world.sendMessage(PREFIX + "Commands: /scriptevent rbr:start | stop | status | export | clear");
+    }
+  } catch (error) {
+    world.sendMessage(PREFIX + "Command failed: " + error);
+  }
+});
+
+// After a world reload, keep the saved trace available for export and status.
+try {
+  const savedTrace = loadPersisted();
+  if (savedTrace) trace = Trace.parseTraceText(savedTrace);
+} catch (ignored) {
+}

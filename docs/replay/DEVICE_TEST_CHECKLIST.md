@@ -32,6 +32,25 @@ ReplayCore hook exists in this build.
 - [ ] Background the app or kill it while a `.rbr.partial` copy exists in the library, reopen
       Studio, use "Recover incomplete recordings": the result message appears.
 
+## C. Add-on recorder and `.rbrtrace` import (Phase 3)
+
+- [ ] Install `tools/replay-addon/rabbit_replay_bp` in a Minecraft Bedrock 1.21.60+ world with
+      cheats on.
+- [ ] `/scriptevent rbr:help` lists the commands.
+- [ ] `/scriptevent rbr:start`: chat shows the started message; move, look, break and place a
+      block, and let a mob spawn near you.
+- [ ] `/scriptevent rbr:status`: shows state, player, event count and size.
+- [ ] `/scriptevent rbr:stop`: chat shows the stopped message with event count.
+- [ ] `/scriptevent rbr:export`: chat shows `RBR|` lines ending with `RBR|END`.
+- [ ] Copy all `RBR|` lines into `test.rbrtrace`, then import it in Rabbit Replay Studio.
+- [ ] The library shows `test.rbr`; the editor shows the event count, duration, and 0
+      checkpoints. The header notes say the data is partial.
+- [ ] Open `tools/replay-addon/sample_trace.rbrtrace` as a quick import check.
+- [ ] Leave the world and rejoin: `/scriptevent rbr:status` still finds the saved trace (if it
+      was under 400,000 characters).
+- [ ] Confirm recording/playback buttons stay disabled: partial add-on data is not a full
+      replay.
+
 ## B. Recording and playback (blocked in this build; run after a native hook exists)
 
 - [ ] Arm recording, enter a world, confirm recording state comes from the runtime (not UI).

@@ -26,6 +26,8 @@ class ReplayRuntimeTest {
         assertTrue(caps.localRbrFiles)
         assertTrue(caps.opaqueFileImport)
         assertTrue(caps.cameraPathEditor)
+        // Add-on trace import is a local conversion. It does not add native playback.
+        assertTrue(caps.addonTraceImport)
         // The status message is the base reason plus the verified preloader probe result.
         assertTrue(caps.detail.startsWith(ReplayRuntimeProvider.UNAVAILABLE_DETAIL))
         assertTrue(caps.detail.contains(ReplayHookProbes.UNVERIFIED_WORLD_DETAIL))

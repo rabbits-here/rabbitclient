@@ -12,7 +12,8 @@ Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has thre
 
 Read [FEASIBILITY.md](FEASIBILITY.md) for the verified repository findings behind that limit.
 Read [PHASE2_HOOKS.md](PHASE2_HOOKS.md) for the Phase 2 hook investigation, which hooks exist
-and which are missing.
+and which are missing. Read [PHASE3_DATA_SOURCE.md](PHASE3_DATA_SOURCE.md) for the Phase 3
+data source research, the add-on recorder prototype and the `.rbrtrace` importer.
 
 ## Setup
 
@@ -49,7 +50,9 @@ Where to find it in the app:
 | In-game playback into a temporary replay world | **Blocked** | No verified native hook |
 | Replay camera injection / input capture | **Blocked** | No verified game camera hook |
 | `.flrreplay` playback | **Not supported** | Public layout/spec is not published |
-| Bedrock Script API add-on companion | Not bundled | ReplayCraft is GPL-3.0; install separately via content import |
+| Add-on recorder behavior pack | Prototype in `tools/replay-addon` | Stable `@minecraft/server` 1.17.0, Minecraft 1.21.60+; records partial data only |
+| Import `.rbrtrace` add-on trace into `.rbr` | Implemented | Real converter with unit tests; header states the data is partial |
+| Full replay from add-on data | **Not supported** | No world snapshot, no FOV, no client-only state, playback stays disabled |
 
 ## File format `.rbr` version 1
 
@@ -95,9 +98,11 @@ fsynced and then atomically renamed to `<name>.rbr`. On the next studio open, le
 `WORLD_BOOTSTRAP`, `PLAYER_STATE`, `ENTITY_SPAWN`, `ENTITY_DESPAWN`, `ENTITY_STATE`,
 `BLOCK_CHANGE`, `WORLD_STATE`, `GAME_EVENT`, `CAMERA_POSE`, `RECORDER_NOTE`.
 
-Payloads are JSON written by whoever produces the events. This repository has no producer for
-real game data yet (see FEASIBILITY.md). Unsupported categories are: audio, particles, UI/menus,
-raw network packets (no packet tap), and anything that depends on private game structures.
+Payloads are JSON written by whoever produces the events. The only real producer in this
+repository is the partial add-on trace importer (`AddonTraceImporter`, see
+`PHASE3_DATA_SOURCE.md`). There is no native game event producer (see `FEASIBILITY.md` and
+`PHASE2_HOOKS.md`). Unsupported categories are: audio, particles, UI/menus, raw network
+packets (no packet tap), and anything that depends on private game structures.
 
 ### Seeking
 
@@ -119,7 +124,8 @@ It does not exist for Minecraft in this build.
 
 ## Controls (Studio)
 
-- **Import replay** — opens Android's document picker.
+- **Import replay** — opens Android's document picker. Accepts `.rbr`, `.flrreplay` and
+  `.rbrtrace` (add-on trace, converted to `.rbr`).
 - **Open editor** — loads `.rbr` metadata (events, checkpoints, duration) and the saved camera
   project for that clip.
 - **Timeline / scrub bar** — real camera-path preview at the chosen time.

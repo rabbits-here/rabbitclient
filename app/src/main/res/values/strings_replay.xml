@@ -4,7 +4,7 @@
     <string name="replay_subtitle">Local replay library and camera path editor. Original recordings stay unchanged.</string>
     <string name="replay_engine_title">Replay engine</string>
     <string name="replay_local_chip">Local .rbr files</string>
-    <string name="replay_import_chip">Import .flrreplay / .rbr</string>
+    <string name="replay_import_chip">Import .flrreplay / .rbr / add-on trace</string>
     <string name="replay_editor_chip">Camera editor</string>
     <string name="replay_native_chip">In-game record and playback</string>
     <string name="replay_native_ready">Available</string>
@@ -18,7 +18,7 @@
     <string name="replay_recover_failed">Incomplete recording could not be recovered: %1$s</string>
     <string name="replay_library_title">Replay library</string>
     <string name="replay_library_import">Import replay</string>
-    <string name="replay_library_empty">No replays yet. Import a .flrreplay or .rbr file to start.</string>
+    <string name="replay_library_empty">No replays yet. Import a .flrreplay, .rbr or add-on .rbrtrace file to start.</string>
     <string name="replay_library_opaque">Flarial .flrreplay file. Import only; Rabbit cannot play this format.</string>
     <string name="replay_library_playable">Rabbit .rbr recording. Open it in the editor to edit the camera path.</string>
     <string name="replay_library_invalid">This .rbr file is damaged: %1$s</string>
