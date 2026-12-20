@@ -27,6 +27,7 @@ public class PreloaderInput {
     public static native void nativeOnDocumentResult(boolean success, String path, String displayName, String error);
     public static native void nativeSetActivity(Object activity);
     public static native void nativeClearActivity();
+    public static native boolean nativeAreGameHooksInstalled();
     public static native boolean nativeIsPauseMenuOpen();
     public static native boolean nativeIsHudScreenOpen();
     public static native boolean nativeIsShowingMenu();
@@ -48,6 +49,18 @@ public class PreloaderInput {
                     minecraftVersion == null ? "" : minecraftVersion
             );
         } catch (UnsatisfiedLinkError e) {
+        }
+    }
+
+    /**
+     * True only when the preloader installed all configured menu/HUD hooks.
+     * This does not mean any world, player or camera hook exists.
+     */
+    public static boolean areGameHooksInstalled() {
+        try {
+            return nativeAreGameHooksInstalled();
+        } catch (UnsatisfiedLinkError e) {
+            return false;
         }
     }
 

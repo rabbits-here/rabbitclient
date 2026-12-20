@@ -26,7 +26,12 @@ class ReplayRuntimeTest {
         assertTrue(caps.localRbrFiles)
         assertTrue(caps.opaqueFileImport)
         assertTrue(caps.cameraPathEditor)
-        assertEquals(ReplayRuntimeProvider.UNAVAILABLE_DETAIL, caps.detail)
+        // The status message is the base reason plus the verified preloader probe result.
+        assertTrue(caps.detail.startsWith(ReplayRuntimeProvider.UNAVAILABLE_DETAIL))
+        assertTrue(caps.detail.contains(ReplayHookProbes.UNVERIFIED_WORLD_DETAIL))
+        // Unit tests run on the JVM, so the native preloader is not loaded.
+        assertFalse(caps.verifiedMenuHooks)
+        assertTrue(caps.detail.contains("not installed"))
     }
 
     @Test

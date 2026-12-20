@@ -34,8 +34,11 @@ object ReplaySpeed {
  * Runtime used when no verified native hook exists. Every action fails and reports why.
  * It is deliberately not a simulation: the UI must show the unavailable state.
  */
-class UnavailableReplayRuntime(private val detail: String) : ReplayRuntime {
-    private val caps = ReplayCapabilities(detail = detail)
+class UnavailableReplayRuntime(
+    private val detail: String,
+    private val verifiedMenuHooks: Boolean = false
+) : ReplayRuntime {
+    private val caps = ReplayCapabilities(verifiedMenuHooks = verifiedMenuHooks, detail = detail)
 
     override fun capabilities(): ReplayCapabilities = caps
 
@@ -65,7 +68,24 @@ object ReplayRuntimeProvider {
      * verified native ReplayCore backend is shipped and exposed through a tested JNI contract.
      */
     @JvmStatic
-    fun detect(): ReplayRuntime = UnavailableReplayRuntime(UNAVAILABLE_DETAIL)
+    fun detect(): ReplayRuntime = detect(ReplayHookProbes.PRELOADER)
+
+    /**
+     * Builds the unavailable runtime and adds what the verified preloader probe really reports.
+     * Menu/HUD hook state does not unlock recording or playback, because world data hooks are
+     * still missing.
+     */
+    @JvmStatic
+    fun detect(probe: ReplayHookProbe): ReplayRuntime {
+        val snapshot =
+            try {
+                probe.sample()
+            } catch (error: Throwable) {
+                ReplayHookSnapshot()
+            }
+        val detail = UNAVAILABLE_DETAIL + " " + ReplayHookProbes.describe(snapshot)
+        return UnavailableReplayRuntime(detail, snapshot.hooksInstalled)
+    }
 
     @JvmStatic
     fun unavailableDetail(): String = UNAVAILABLE_DETAIL

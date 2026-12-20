@@ -14,6 +14,11 @@ ReplayCore hook exists in this build.
 - [ ] Tap the floating button: Rabbit Replay Studio opens.
 - [ ] Engine card shows "In-game record and playback: Not available" and explains the missing
       native ReplayCore hook. "Arm recording" is disabled.
+- [ ] Engine card text also shows the verified preloader probe result. Inside the game process
+      with hook rules loaded it should say "Verified preloader hooks are active: pause menu, HUD
+      screen and menu visibility." and still say no verified hook exists for player, entity,
+      block, camera or tick data. If the preloader is not loaded it should say the hooks are
+      not installed. Record/play controls must stay disabled in both cases.
 - [ ] Import a `.flrreplay` file from Downloads: it appears in the library with the opaque note.
       "Open editor" shows the opaque-format message; no play controls appear.
 - [ ] Import the same file again: it is stored as `name (1).flrreplay`; the first file is intact.

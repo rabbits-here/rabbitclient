@@ -1,0 +1,61 @@
+diff --git a/src/pl/runtime/GameHooks.cpp b/src/pl/runtime/GameHooks.cpp
+index 3e4d505..df3321b 100644
+--- a/src/pl/runtime/GameHooks.cpp
++++ b/src/pl/runtime/GameHooks.cpp
+@@ -21,6 +21,7 @@ std::atomic_bool g_isPauseMenuOpen{false};
+ std::atomic_bool g_isHudScreenOpen{false};
+ std::atomic_bool g_isShowingMenu{false};
+ std::atomic_bool g_forceGlobalModMenu{false};
++std::atomic_bool g_gameHooksInstalled{false};
+ std::once_flag g_gameHooksOnce;
+ 
+ void (*orig_PauseMenuDtor)(void *) = nullptr;
+@@ -165,9 +166,14 @@ void InitGameHooks() {
+       return;
+     }
+ 
++    g_gameHooksInstalled.store(true, std::memory_order_relaxed);
+   });
+ }
+ 
++bool AreGameHooksInstalled() {
++  return g_gameHooksInstalled.load(std::memory_order_relaxed);
++}
++
+ bool IsPauseMenuOpen() {
+   return g_isPauseMenuOpen.load(std::memory_order_relaxed);
+ }
+diff --git a/src/pl/runtime/GameHooks.h b/src/pl/runtime/GameHooks.h
+index 521b8e8..99b37f1 100644
+--- a/src/pl/runtime/GameHooks.h
++++ b/src/pl/runtime/GameHooks.h
+@@ -7,6 +7,10 @@ namespace pl::runtime {
+ void ConfigureGameHooks(std::string rulesPath, std::string minecraftVersion);
+ void InitGameHooks();
+ 
++// True only after every configured menu/HUD hook installed without error.
++// This is the only runtime state the preloader can report to other code.
++bool AreGameHooksInstalled();
++
+ bool IsPauseMenuOpen();
+ bool IsHudScreenOpen();
+ bool IsShowingMenu();
+diff --git a/src/pl/runtime/InputJni.cpp b/src/pl/runtime/InputJni.cpp
+index c49195d..3890406 100644
+--- a/src/pl/runtime/InputJni.cpp
++++ b/src/pl/runtime/InputJni.cpp
+@@ -169,6 +169,14 @@ Java_org_levimc_launcher_preloader_PreloaderInput_nativeClearActivity(
+   pl::runtime::ClearActivity(env);
+ }
+ 
++JNIEXPORT jboolean JNICALL
++Java_org_levimc_launcher_preloader_PreloaderInput_nativeAreGameHooksInstalled(
++    JNIEnv *env, jclass clazz) {
++  (void)env;
++  (void)clazz;
++  return pl::runtime::AreGameHooksInstalled() ? JNI_TRUE : JNI_FALSE;
++}
++
+ JNIEXPORT jboolean JNICALL
+ Java_org_levimc_launcher_preloader_PreloaderInput_nativeIsPauseMenuOpen(
+     JNIEnv *env, jclass clazz) {

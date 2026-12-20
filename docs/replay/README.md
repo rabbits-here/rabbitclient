@@ -11,6 +11,8 @@ Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has thre
    in-game record/play controls stay disabled with a clear reason.
 
 Read [FEASIBILITY.md](FEASIBILITY.md) for the verified repository findings behind that limit.
+Read [PHASE2_HOOKS.md](PHASE2_HOOKS.md) for the Phase 2 hook investigation, which hooks exist
+and which are missing.
 
 ## Setup
 
@@ -42,7 +44,8 @@ Where to find it in the app:
 | Save editor projects | Implemented | JSON in app files dir; source recording never modified |
 | Deterministic seek (checkpoint + fast-forward) | Implemented | Unit-tested transport; needs a runtime sink |
 | Local recorder storage | Implemented | Bounded queue, monotonic timestamps, size limit |
-| In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified native hook |
+| Verified preloader state (menu/HUD hooks) | Implemented | Real probe of existing hooks; used for status text only |
+| In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified hook for player, entity, block, camera or tick data |
 | In-game playback into a temporary replay world | **Blocked** | No verified native hook |
 | Replay camera injection / input capture | **Blocked** | No verified game camera hook |
 | `.flrreplay` playback | **Not supported** | Public layout/spec is not published |

@@ -162,6 +162,7 @@ data class ReplayCapabilities(
     val localRbrFiles: Boolean = true,
     val opaqueFileImport: Boolean = true,
     val cameraPathEditor: Boolean = true,
+    val verifiedMenuHooks: Boolean = false,
     val detail: String = ""
 )
 
