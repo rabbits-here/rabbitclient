@@ -1,0 +1,134 @@
+# Rabbit Replay
+
+Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has three honest parts:
+
+1. **Replay library** — import and manage `.rbr` (Rabbit) and `.flrreplay` (opaque) files locally.
+2. **Camera path editor** — real keyframe editing (position, yaw, pitch, FOV, linear/smoothstep
+   easing, shortest-angle yaw), path preview, undo/redo, and projects saved separately from the
+   recording.
+3. **Replay runtime contract** — recording and playback into Minecraft exist only as a contract.
+   This build ships no verified native hook, so the runtime reports `UNAVAILABLE` and the
+   in-game record/play controls stay disabled with a clear reason.
+
+Read [FEASIBILITY.md](FEASIBILITY.md) for the verified repository findings behind that limit.
+
+## Setup
+
+No API key, token or server is needed. Do not add a `REPLAY_API_KEY`. Replay data stays on the
+device (app-specific storage). Nothing is uploaded.
+
+Build (JDK 21, Android SDK 36, NDK, ARM64):
+
+```bash
+./gradlew testDebugUnitTest assembleDebug --no-daemon \
+  -x uploadCrashlyticsMappingFileDebug
+```
+
+Where to find it in the app:
+
+- **Mod Menu → Tools → Rabbit Replay** — toggle on to show the floating Replay button, or open
+  the Replay Studio from the module entry.
+- **Rabbit Replay Studio** shows engine status, the replay library and the editor.
+
+## Capability matrix
+
+| Feature | State | Notes |
+|---|---|---|
+| Import `.rbr` / `.flrreplay` | Implemented | SAF picker; file copied into app storage |
+| List / delete replays | Implemented | Delete is limited to the library directory |
+| `.rbr` read/write with checksum | Implemented | Version 1 format, unit-tested |
+| Crash recovery for `.rbr.partial` | Implemented | Complete files are renamed; partial events are salvaged |
+| Camera keyframes + preview | Implemented | Editor only; does not move Minecraft's camera |
+| Save editor projects | Implemented | JSON in app files dir; source recording never modified |
+| Deterministic seek (checkpoint + fast-forward) | Implemented | Unit-tested transport; needs a runtime sink |
+| Local recorder storage | Implemented | Bounded queue, monotonic timestamps, size limit |
+| In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified native hook |
+| In-game playback into a temporary replay world | **Blocked** | No verified native hook |
+| Replay camera injection / input capture | **Blocked** | No verified game camera hook |
+| `.flrreplay` playback | **Not supported** | Public layout/spec is not published |
+| Bedrock Script API add-on companion | Not bundled | ReplayCraft is GPL-3.0; install separately via content import |
+
+## File format `.rbr` version 1
+
+Big-endian, like Java `DataOutputStream`:
+
+```
+"RBR1"               4 bytes   magic
+int                  format version (1)
+int                  header JSON length
+bytes                header JSON (ReplayHeader: app, world, player, Minecraft version, ...)
+events (repeated)    long timestampUs (monotonic, non-decreasing)
+                     int  typeCode (ReplayEventType ordinal + 1)
+                     int  payload length (max 1 MiB)
+                     bytes payload (UTF-8 JSON)
+index                int checkpoint count
+  repeated           int  eventIndex (events applied before the snapshot)
+                     long timestampUs
+                     int  snapshot length (max 4 MiB)
+                     bytes snapshot (UTF-8 JSON)
+                     long byte offset of the next event
+trailer (32 bytes)   long indexOffset
+                     int  eventCount
+                     long durationUs
+                     int  CRC32 over all bytes before the trailer
+                     int  trailer magic 0x52425245
+                     int  reserved
+```
+
+Limits: 512 MiB per file, 5,000,000 events, 1 MiB per event payload, 4 MiB per snapshot,
+256 KiB per header, 1,000,000 checkpoints.
+
+Writing goes to `<name>.rbr.partial`. On finish the index and trailer are written, the file is
+fsynced and then atomically renamed to `<name>.rbr`. On the next studio open, leftover
+`*.rbr.partial` files are recovered:
+
+- complete file → renamed to `.rbr`;
+- cut off mid-event → complete events are saved into a new `.rbr`, the damaged file is kept as
+  `*.partial.damaged`;
+- missing or damaged header → reported as unrecoverable, file kept.
+
+### Event types
+
+`WORLD_BOOTSTRAP`, `PLAYER_STATE`, `ENTITY_SPAWN`, `ENTITY_DESPAWN`, `ENTITY_STATE`,
+`BLOCK_CHANGE`, `WORLD_STATE`, `GAME_EVENT`, `CAMERA_POSE`, `RECORDER_NOTE`.
+
+Payloads are JSON written by whoever produces the events. This repository has no producer for
+real game data yet (see FEASIBILITY.md). Unsupported categories are: audio, particles, UI/menus,
+raw network packets (no packet tap), and anything that depends on private game structures.
+
+### Seeking
+
+`ReplayPlayer` implements seeking deterministically:
+
+- forward: apply events between the old and new position;
+- backward: take the newest checkpoint at or before the target (or the start), reset the sink,
+  restore that snapshot, then fast-forward events from the checkpoint to the target.
+
+The sink (`ReplayPlaybackSink`) is the runtime side that would rebuild a temporary replay world.
+It does not exist for Minecraft in this build.
+
+## Storage locations
+
+- Replay library: Android app-specific external files `replays/` directory
+  (`ReplayCatalog.directory()`), fallback to internal `files/replays/`.
+- Saved projects: app private storage `files/replay-projects/<title>.json`.
+- Partial recordings: `<library>/<name>.rbr.partial`.
+
+## Controls (Studio)
+
+- **Import replay** — opens Android's document picker.
+- **Open editor** — loads `.rbr` metadata (events, checkpoints, duration) and the saved camera
+  project for that clip.
+- **Timeline / scrub bar** — real camera-path preview at the chosen time.
+- **Add keyframe here / Edit / Remove / Undo / Redo / Save project** — edits the camera project
+  only.
+- **Arm recording, Play, Stop, Step, speed buttons** — disabled while the runtime is
+  `UNAVAILABLE`, with the reason shown.
+
+## Compatibility notes
+
+- `.flrreplay` files can be imported and deleted, but Rabbit does not parse or play them.
+- No copied Flarial, Levi, ReplayCraft or other third-party assets/code are included.
+- ReplayCraft and similar add-ons keep their own licenses; use Rabbit Client's content import
+  to install them separately.
+- The feature targets `arm64-v8a` and the repository's existing minimum SDK 28.

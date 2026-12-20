@@ -31,7 +31,7 @@ The existing Mod Menu includes these Bedrock-focused entries directly—there is
 |---|---|---|
 | **Spatial GUI** | In Mod Menu | Opens the CurseForge Bedrock search flow for Spatial UI - Immersive GUI. |
 | **AppleSkin** | In Mod Menu | Opens the AppleSkin Bedrock Port flow, including its JSON UI/title conflict warning. |
-| **Bedrock Replay** | In Mod Menu | Opens a version-filtered search for ReplayCraft and other Bedrock replay add-ons. |
+| **Rabbit Replay** | In Mod Menu → Tools | Opens Rabbit Replay Studio: local `.rbr` / `.flrreplay` library, camera path editor and honest replay engine status. In-game recording and playback need a native ReplayCore hook that this build does not have yet; see [docs/replay/README.md](docs/replay/README.md). |
 
 The entries are integrated into Rabbit Client’s menu, but the third-party add-on files remain Minecraft content. Rabbit Client does not bundle unverified artifacts or present a launcher toggle that cannot actually control Minecraft.
 

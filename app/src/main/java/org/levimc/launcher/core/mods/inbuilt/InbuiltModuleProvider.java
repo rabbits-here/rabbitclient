@@ -2,6 +2,7 @@ package org.levimc.launcher.core.mods.inbuilt;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -13,6 +14,7 @@ import org.levimc.launcher.core.mods.inbuilt.model.ModIds;
 import org.levimc.launcher.core.mods.inbuilt.overlay.InbuiltOverlayManager;
 import org.levimc.launcher.core.mods.inbuilt.overlay.LauncherTools;
 import org.levimc.launcher.core.mods.inbuilt.overlay.MoreButtonsEditor;
+import org.levimc.launcher.ui.activities.ReplayStudioActivity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -155,6 +157,9 @@ public final class InbuiltModuleProvider {
         mods.add(create(activity, manager, overlayManager, ModIds.RABBIT_DIAGNOSTICS,
                 R.string.inbuilt_mod_rabbit_diagnostics, R.string.inbuilt_mod_rabbit_diagnostics_desc,
                 TOOLS_GROUP_ID, toolsGroup));
+        mods.add(create(activity, manager, overlayManager, ModIds.RABBIT_REPLAY,
+                R.string.replay_inbuilt_mod_title, R.string.replay_inbuilt_mod_desc,
+                TOOLS_GROUP_ID, toolsGroup));
 
         return mods;
     }
@@ -177,7 +182,7 @@ public final class InbuiltModuleProvider {
                 : overlayManager != null
                         ? overlayManager.isModActive(id)
                         : manager.resolveInbuiltModEnabled(id, false);
-        boolean customConfig = ModIds.MORE_BUTTONS.equals(id);
+        boolean customConfig = ModIds.MORE_BUTTONS.equals(id) || ModIds.RABBIT_REPLAY.equals(id);
         UnifiedMod result = new UnifiedMod(
                 id,
                 activity.getString(nameRes),
@@ -191,7 +196,10 @@ public final class InbuiltModuleProvider {
                 groupName,
                 (mod, enabled) -> setEnabled(manager, mod, enabled),
                 (mod, config, value) -> setConfig(activity, manager, mod, config, value),
-                ModIds.MORE_BUTTONS.equals(id) ? mod -> MoreButtonsEditor.show(activity) : null
+                ModIds.MORE_BUTTONS.equals(id) ? (UnifiedMod.ConfigOpenHandler) mod -> MoreButtonsEditor.show(activity)
+                        : ModIds.RABBIT_REPLAY.equals(id) ? (UnifiedMod.ConfigOpenHandler) mod ->
+                        activity.startActivity(new Intent(activity, ReplayStudioActivity.class))
+                        : null
         );
         result.setLocalConfigSchema(createLocalConfigSchema(activity, result));
         return result;

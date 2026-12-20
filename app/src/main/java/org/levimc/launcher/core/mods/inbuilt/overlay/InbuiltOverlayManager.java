@@ -40,7 +40,7 @@ public class InbuiltOverlayManager {
             ModIds.SNAPLOOK, ModIds.GYRO,
             ModIds.POJAV_CONTROLS, ModIds.HOTBAR_SLOT,
             ModIds.DIRECTION_HUD, ModIds.SCREENSHOT_MANAGER, ModIds.RABBIT_THEMES,
-            ModIds.RABBIT_PRESETS, ModIds.RABBIT_DIAGNOSTICS
+            ModIds.RABBIT_PRESETS, ModIds.RABBIT_DIAGNOSTICS, ModIds.RABBIT_REPLAY
     };
     private final Map<String, Boolean> modActiveStates = new HashMap<>();
     private final Map<String, BaseOverlayButton> keybindControllers = new HashMap<>();
@@ -209,6 +209,7 @@ public class InbuiltOverlayManager {
         modActiveStates.put(ModIds.RABBIT_THEMES, false);
         modActiveStates.put(ModIds.RABBIT_PRESETS, false);
         modActiveStates.put(ModIds.RABBIT_DIAGNOSTICS, false);
+        modActiveStates.put(ModIds.RABBIT_REPLAY, false);
 
         modPositionMap.put(ModIds.QUICK_DROP, nextY + SPACING);
         modPositionMap.put(ModIds.CAMERA_PERSPECTIVE, nextY + SPACING * 2);
@@ -257,6 +258,7 @@ public class InbuiltOverlayManager {
         restorePersistedInbuiltModState(manager, ModIds.RABBIT_THEMES);
         restorePersistedInbuiltModState(manager, ModIds.RABBIT_PRESETS);
         restorePersistedInbuiltModState(manager, ModIds.RABBIT_DIAGNOSTICS);
+        restorePersistedInbuiltModState(manager, ModIds.RABBIT_REPLAY);
 
         modMenuButton = new ModMenuButton(activity);
         modMenuButton.show(START_X, nextY);
@@ -320,6 +322,7 @@ public class InbuiltOverlayManager {
             case ModIds.RABBIT_THEMES:
             case ModIds.RABBIT_PRESETS:
             case ModIds.RABBIT_DIAGNOSTICS:
+            case ModIds.RABBIT_REPLAY:
                 controller = new ToolButtonOverlay(activity, modId);
                 break;
             default: return null;
@@ -433,6 +436,7 @@ public class InbuiltOverlayManager {
             case ModIds.RABBIT_THEMES:
             case ModIds.RABBIT_PRESETS:
             case ModIds.RABBIT_DIAGNOSTICS:
+            case ModIds.RABBIT_REPLAY:
                 BaseOverlayButton tool = getKeybindController(modId);
                 if (tool != null) {
                     tool.show(savedX, savedY);
@@ -1009,7 +1013,7 @@ public class InbuiltOverlayManager {
                 || ModIds.HOTBAR_SLOT.equals(modId) || ModIds.POJAV_CONTROLS.equals(modId)
                 || ModIds.DIRECTION_HUD.equals(modId) || ModIds.SCREENSHOT_MANAGER.equals(modId)
                 || ModIds.RABBIT_THEMES.equals(modId) || ModIds.RABBIT_PRESETS.equals(modId)
-                || ModIds.RABBIT_DIAGNOSTICS.equals(modId)) {
+                || ModIds.RABBIT_DIAGNOSTICS.equals(modId) || ModIds.RABBIT_REPLAY.equals(modId)) {
             boolean enabled = !isModActive(modId);
             InbuiltModManager.getInstance(activity).setInbuiltModEnabled(modId, enabled);
             handleModToggle(modId, enabled);

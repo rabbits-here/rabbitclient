@@ -29,6 +29,7 @@ public final class ModIds {
     public static final String RABBIT_THEMES = "rabbit_themes";
     public static final String RABBIT_PRESETS = "rabbit_presets";
     public static final String RABBIT_DIAGNOSTICS = "rabbit_diagnostics";
+    public static final String RABBIT_REPLAY = "rabbit_replay";
 
     private ModIds() {}
 }

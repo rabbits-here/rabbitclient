@@ -37,6 +37,7 @@ public class ModIconHelper {
             case ModIds.RABBIT_THEMES -> R.drawable.ic_rc_palette;
             case ModIds.RABBIT_PRESETS -> R.drawable.ic_rc_layers;
             case ModIds.RABBIT_DIAGNOSTICS -> R.drawable.ic_rc_diagnostics;
+            case ModIds.RABBIT_REPLAY -> R.drawable.ic_rc_replay;
             default -> R.drawable.ic_settings;
         };
     }

@@ -1,0 +1,1079 @@
+package org.levimc.launcher.ui.activities;
+
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
+import androidx.core.content.res.ResourcesCompat;
+
+import com.google.android.material.button.MaterialButton;
+
+import org.levimc.launcher.R;
+import org.levimc.launcher.core.replay.CameraInterpolation;
+import org.levimc.launcher.core.replay.CameraKeyframe;
+import org.levimc.launcher.core.replay.CameraPose;
+import org.levimc.launcher.core.replay.ReplayCameraPath;
+import org.levimc.launcher.core.replay.ReplayCapabilities;
+import org.levimc.launcher.core.replay.ReplayCatalog;
+import org.levimc.launcher.core.replay.ReplayClip;
+import org.levimc.launcher.core.replay.ReplayConstants;
+import org.levimc.launcher.core.replay.ReplayFormat;
+import org.levimc.launcher.core.replay.ReplayFormatException;
+import org.levimc.launcher.core.replay.ReplayProject;
+import org.levimc.launcher.core.replay.ReplayProjectEditor;
+import org.levimc.launcher.core.replay.ReplayProjectStore;
+import org.levimc.launcher.core.replay.ReplayRecoveryResult;
+import org.levimc.launcher.core.replay.ReplayRuntime;
+import org.levimc.launcher.core.replay.ReplayRuntimeProvider;
+import org.levimc.launcher.core.replay.ReplayRuntimeStatus;
+import org.levimc.launcher.core.replay.ReplayState;
+import org.levimc.launcher.core.replay.ReplaySummary;
+import org.levimc.launcher.ui.widget.ReplayCameraPathView;
+import org.levimc.launcher.ui.widget.ReplayTimelineView;
+
+import java.io.File;
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Rabbit Replay Studio: local replay library, honest engine status, and a real camera path
+ * editor. Every action calls real code in org.levimc.launcher.core.replay.
+ *
+ * The screen never sets a recording or playing state on its own. Those states come only from
+ * the ReplayRuntime, which is unavailable until a verified native ReplayCore hook exists.
+ */
+public final class ReplayStudioActivity extends BaseActivity {
+    private static final float DEFAULT_FOV = 70.0f;
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private ReplayCatalog catalog;
+    private ReplayProjectStore projectStore;
+    private ReplayRuntime runtime;
+    private Typeface font;
+    private ActivityResultLauncher<Intent> importLauncher;
+
+    private int colorBackground;
+    private int colorSurface;
+    private int colorStroke;
+    private int colorInner;
+    private int colorDefault;
+    private int colorTextPrimary;
+    private int colorTextSecondary;
+    private int colorAccent;
+    private int colorAccentText;
+    private int colorAccentSoft;
+    private int colorDanger;
+    private int colorDangerSoft;
+    private int colorCyan;
+
+    private LinearLayout libraryContainer;
+    private TextView libraryCount;
+    private LinearLayout libraryEmpty;
+    private TextView capabilityText;
+    private MaterialButton recordButton;
+    private TextView recordNote;
+
+    private LinearLayout editorSection;
+    private TextView editorTitle;
+    private TextView editorNote;
+    private TextView editorMeta;
+    private View playbackGroup;
+    private ReplayTimelineView timeline;
+    private SeekBar scrubBar;
+    private TextView poseText;
+    private ReplayCameraPathView pathView;
+    private LinearLayout keyframeContainer;
+    private TextView keyframeEmpty;
+    private MaterialButton addKeyframeButton;
+    private MaterialButton undoButton;
+    private MaterialButton redoButton;
+    private MaterialButton saveProjectButton;
+
+    private ReplayClip selectedClip;
+    private ReplaySummary selectedSummary;
+    private ReplayProjectEditor editor;
+    private long durationMs;
+    private long playheadMs;
+    private boolean refreshing;
+    private int refreshGeneration;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        catalog = new ReplayCatalog(this);
+        projectStore = new ReplayProjectStore(this);
+        runtime = ReplayRuntimeProvider.detect();
+        font = ResourcesCompat.getFont(this, R.font.misans);
+        resolveColors();
+        importLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (result.getResultCode() != RESULT_OK || result.getData() == null
+                    || result.getData().getData() == null) {
+                return;
+            }
+            importReplay(result.getData().getData());
+        });
+        setContentView(buildUi());
+        refreshLibrary(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------ styling helpers
+
+    private void resolveColors() {
+        colorBackground = ContextCompat.getColor(this, R.color.background);
+        colorSurface = ContextCompat.getColor(this, R.color.surface);
+        colorStroke = ContextCompat.getColor(this, R.color.ui_card_stroke);
+        colorInner = ContextCompat.getColor(this, R.color.ui_inner_card_stroke);
+        colorDefault = ContextCompat.getColor(this, R.color.ui_default);
+        colorTextPrimary = ContextCompat.getColor(this, R.color.text_primary);
+        colorTextSecondary = ContextCompat.getColor(this, R.color.text_secondary);
+        colorAccent = ContextCompat.getColor(this, R.color.primary);
+        colorAccentText = ContextCompat.getColor(this, R.color.accent_text);
+        colorAccentSoft = ContextCompat.getColor(this, R.color.primary_container);
+        colorDanger = ContextCompat.getColor(this, R.color.ui_danger);
+        colorDangerSoft = ContextCompat.getColor(this, R.color.ui_danger_soft);
+        colorCyan = 0xFF22D3EE;
+    }
+
+    private void setFont(TextView view, int style) {
+        view.setTypeface(font == null ? Typeface.defaultFromStyle(style) : Typeface.create(font, style));
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable rounded(int fill, int radius, int strokeColor, int strokeAlpha, int strokeWidth) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(fill);
+        background.setCornerRadius(radius);
+        if (strokeWidth > 0) background.setStroke(strokeWidth, withAlpha(strokeColor, strokeAlpha));
+        return background;
+    }
+
+    private int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    private enum Action { PRIMARY, SECONDARY, DANGER }
+
+    private MaterialButton actionButton(String text, Action action, View.OnClickListener listener) {
+        MaterialButton button = new MaterialButton(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setFont(button, Typeface.NORMAL);
+        button.setCornerRadius(dp(12));
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setElevation(0f);
+        button.setStateListAnimator(null);
+        button.setMinimumWidth(0);
+        button.setMinimumHeight(0);
+        styleButton(button, action);
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private void styleButton(MaterialButton button, Action action) {
+        int fill;
+        int label;
+        if (action == Action.PRIMARY) {
+            fill = colorAccent;
+            label = Color.WHITE;
+        } else if (action == Action.DANGER) {
+            fill = colorDangerSoft;
+            label = colorDanger;
+        } else {
+            fill = colorDefault;
+            label = colorTextPrimary;
+        }
+        button.setBackgroundTintList(ColorStateList.valueOf(fill));
+        button.setTextColor(ColorStateList.valueOf(label));
+        button.setRippleColor(ColorStateList.valueOf(0x33FFFFFF));
+    }
+
+    private TextView textView(String text, float sizeSp, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        view.setTextColor(color);
+        setFont(view, bold ? Typeface.BOLD : Typeface.NORMAL);
+        return view;
+    }
+
+    private TextView chip(String text, int textColor, int fill) {
+        TextView chip = textView(text, 11, textColor, false);
+        chip.setBackground(rounded(fill, dp(999), 0, 0, 0));
+        chip.setPadding(dp(9), dp(3), dp(9), dp(3));
+        return chip;
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    private View buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(colorBackground);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        content.setPadding(pad, pad, pad, dp(32));
+
+        TextView title = textView(getString(R.string.replay_title), 26, colorAccentText, true);
+        title.setIncludeFontPadding(false);
+        content.addView(title);
+
+        TextView subtitle = textView(getString(R.string.replay_subtitle), 13, colorTextSecondary, false);
+        subtitle.setLineSpacing(dp(2), 1f);
+        subtitle.setPadding(0, dp(6), 0, 0);
+        content.addView(subtitle);
+
+        content.addView(engineCard());
+        content.addView(libraryCard());
+        content.addView(editorCard());
+
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private LinearLayout card(int topMarginDp) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(colorSurface, dp(18), colorStroke, 0xFF, dp(1)));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setElevation(dp(1));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(topMarginDp);
+        card.setLayoutParams(params);
+        return card;
+    }
+
+    private View engineCard() {
+        LinearLayout card = card(16);
+        ReplayCapabilities caps = runtime.capabilities();
+        ReplayRuntimeStatus status = runtime.queryStatus();
+
+        TextView heading = textView(getString(R.string.replay_engine_title), 15, colorTextPrimary, true);
+        card.addView(heading);
+
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chipParams.topMargin = dp(10);
+        TextView local = chip(getString(R.string.replay_local_chip), colorAccentText, colorAccentSoft);
+        local.setLayoutParams(chipParams);
+        chips.addView(local);
+        TextView importChip = chip(getString(R.string.replay_import_chip), colorAccentText, colorAccentSoft);
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        importParams.topMargin = dp(10);
+        importParams.setMarginStart(dp(8));
+        importChip.setLayoutParams(importParams);
+        chips.addView(importChip);
+        TextView editorChip = chip(getString(R.string.replay_editor_chip), colorAccentText, colorAccentSoft);
+        LinearLayout.LayoutParams editorParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        editorParams.topMargin = dp(10);
+        editorParams.setMarginStart(dp(8));
+        editorChip.setLayoutParams(editorParams);
+        chips.addView(editorChip);
+        card.addView(chips);
+
+        boolean nativeReady = caps.getNativeRecording() && caps.getNativePlayback();
+        TextView nativeRow = textView(
+                getString(R.string.replay_native_chip) + ": " + getString(nativeReady
+                        ? R.string.replay_native_ready : R.string.replay_native_unavailable),
+                12, nativeReady ? colorAccentText : colorTextSecondary, false);
+        nativeRow.setPadding(0, dp(10), 0, 0);
+        card.addView(nativeRow);
+
+        capabilityText = textView(
+                TextUtils.isEmpty(status.getMessage()) ? caps.getDetail() : status.getMessage(),
+                12, colorTextSecondary, false);
+        capabilityText.setLineSpacing(dp(2), 1f);
+        capabilityText.setPadding(0, dp(8), 0, 0);
+        capabilityText.setBackground(rounded(colorDefault, dp(12), colorInner, 0x80, dp(1)));
+        capabilityText.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(10);
+        capabilityText.setLayoutParams(statusParams);
+        card.addView(capabilityText);
+
+        recordButton = actionButton(getString(R.string.replay_record_button), Action.PRIMARY, v -> armRecording());
+        recordButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 44, 14));
+        boolean canRecord = caps.getNativeRecording() && runtime.queryStatus().getState() != ReplayState.UNAVAILABLE;
+        recordButton.setEnabled(canRecord);
+        recordButton.setAlpha(canRecord ? 1f : 0.45f);
+        card.addView(recordButton);
+
+        recordNote = textView(getString(R.string.replay_record_unavailable), 12, colorTextSecondary, false);
+        recordNote.setLineSpacing(dp(2), 1f);
+        recordNote.setPadding(0, dp(8), 0, 0);
+        card.addView(recordNote);
+
+        MaterialButton recover = actionButton(getString(R.string.replay_recover_button), Action.SECONDARY, v -> recoverIncomplete());
+        recover.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 10));
+        card.addView(recover);
+        return card;
+    }
+
+    private View libraryCard() {
+        LinearLayout card = card(14);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = textView(getString(R.string.replay_library_title), 15, colorTextPrimary, true);
+        heading.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(heading);
+        libraryCount = chip("0", colorAccentText, colorAccentSoft);
+        header.addView(libraryCount);
+        card.addView(header);
+
+        MaterialButton importButton = actionButton(getString(R.string.replay_library_import), Action.PRIMARY, v -> startImport());
+        importButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 44, 12));
+        card.addView(importButton);
+
+        libraryContainer = new LinearLayout(this);
+        libraryContainer.setOrientation(LinearLayout.VERTICAL);
+        card.addView(libraryContainer);
+
+        libraryEmpty = new LinearLayout(this);
+        libraryEmpty.setOrientation(LinearLayout.VERTICAL);
+        libraryEmpty.setGravity(Gravity.CENTER_HORIZONTAL);
+        libraryEmpty.setPadding(dp(12), dp(20), dp(12), dp(10));
+        TextView emptyText = textView(getString(R.string.replay_library_empty), 13, colorTextSecondary, false);
+        emptyText.setGravity(Gravity.CENTER);
+        emptyText.setLineSpacing(dp(2), 1f);
+        libraryEmpty.addView(emptyText);
+        card.addView(libraryEmpty);
+        return card;
+    }
+
+    private View editorCard() {
+        editorSection = card(14);
+        editorSection.setVisibility(View.GONE);
+
+        editorTitle = textView(getString(R.string.replay_editor_title), 15, colorTextPrimary, true);
+        editorSection.addView(editorTitle);
+
+        editorNote = textView(getString(R.string.replay_editor_none), 13, colorTextSecondary, false);
+        editorNote.setLineSpacing(dp(2), 1f);
+        editorNote.setPadding(0, dp(8), 0, 0);
+        editorSection.addView(editorNote);
+
+        editorMeta = textView("", 12, colorAccentText, false);
+        editorMeta.setPadding(0, dp(6), 0, 0);
+        editorSection.addView(editorMeta);
+
+        // Timeline and scrub bar are real: they preview the camera path at the chosen time.
+        timeline = new ReplayTimelineView(this);
+        LinearLayout.LayoutParams timelineParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        timelineParams.topMargin = dp(12);
+        timeline.setLayoutParams(timelineParams);
+        timeline.setOnScrubListener((positionMs, fromUser) -> {
+            if (fromUser) setPlayhead(positionMs);
+        });
+        editorSection.addView(timeline);
+
+        scrubBar = new SeekBar(this);
+        scrubBar.setMax(1000);
+        scrubBar.setProgressTintList(ColorStateList.valueOf(colorAccent));
+        scrubBar.setThumbTintList(ColorStateList.valueOf(colorAccent));
+        scrubBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser && durationMs > 0L) setPlayhead(durationMs * progress / 1000L);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        editorSection.addView(scrubBar);
+
+        // Playback transport. It exists only when the runtime reports native playback support.
+        playbackGroup = buildPlaybackGroup();
+        editorSection.addView(playbackGroup);
+
+        TextView cameraTitle = textView(getString(R.string.replay_camera_title), 14, colorTextPrimary, true);
+        cameraTitle.setPadding(0, dp(8), 0, 0);
+        editorSection.addView(cameraTitle);
+
+        pathView = new ReplayCameraPathView(this);
+        LinearLayout.LayoutParams pathParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pathParams.topMargin = dp(8);
+        pathView.setLayoutParams(pathParams);
+        pathView.setBackground(rounded(colorDefault, dp(14), colorInner, 0x80, dp(1)));
+        editorSection.addView(pathView);
+
+        poseText = textView(getString(R.string.replay_pose_none), 12, colorTextSecondary, false);
+        poseText.setPadding(0, dp(8), 0, 0);
+        editorSection.addView(poseText);
+
+        addKeyframeButton = actionButton(getString(R.string.replay_add_keyframe), Action.PRIMARY, v -> openKeyframeDialog(-1));
+        addKeyframeButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 10));
+        editorSection.addView(addKeyframeButton);
+
+        LinearLayout editRow = new LinearLayout(this);
+        editRow.setOrientation(LinearLayout.HORIZONTAL);
+        editRow.setGravity(Gravity.CENTER_VERTICAL);
+        undoButton = actionButton(getString(R.string.replay_undo), Action.SECONDARY, v -> {
+            if (editor != null && editor.undo()) refreshEditorViews();
+        });
+        editRow.addView(undoButton, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        redoButton = actionButton(getString(R.string.replay_redo), Action.SECONDARY, v -> {
+            if (editor != null && editor.redo()) refreshEditorViews();
+        });
+        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        redoParams.setMarginStart(dp(8));
+        editRow.addView(redoButton, redoParams);
+        saveProjectButton = actionButton(getString(R.string.replay_save_project), Action.SECONDARY, v -> saveProject());
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        saveParams.setMarginStart(dp(8));
+        editRow.addView(saveProjectButton, saveParams);
+        LinearLayout.LayoutParams editRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        editRowParams.topMargin = dp(8);
+        editRow.setLayoutParams(editRowParams);
+        editorSection.addView(editRow);
+
+        keyframeEmpty = textView(getString(R.string.replay_camera_empty), 12, colorTextSecondary, false);
+        keyframeEmpty.setPadding(0, dp(12), 0, 0);
+        editorSection.addView(keyframeEmpty);
+
+        keyframeContainer = new LinearLayout(this);
+        keyframeContainer.setOrientation(LinearLayout.VERTICAL);
+        editorSection.addView(keyframeContainer);
+        return editorSection;
+    }
+
+    private View buildPlaybackGroup() {
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        ReplayCapabilities caps = runtime.capabilities();
+        boolean canPlay = caps.getNativePlayback();
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        String[] labels = {
+                getString(R.string.replay_play), getString(R.string.replay_stop),
+                getString(R.string.replay_step_back), getString(R.string.replay_step_forward)
+        };
+        View.OnClickListener listener = v -> {
+            ReplayRuntimeStatus status = runtime.queryStatus();
+            toast(TextUtils.isEmpty(status.getMessage()) ? getString(R.string.replay_playback_note) : status.getMessage());
+        };
+        for (int i = 0; i < labels.length; i++) {
+            MaterialButton button = actionButton(labels[i], Action.SECONDARY, listener);
+            button.setEnabled(canPlay);
+            button.setAlpha(canPlay ? 1f : 0.45f);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            if (i > 0) params.setMarginStart(dp(6));
+            buttons.addView(button, params);
+        }
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonsParams.topMargin = dp(10);
+        buttons.setLayoutParams(buttonsParams);
+        group.addView(buttons);
+
+        LinearLayout speeds = new LinearLayout(this);
+        speeds.setOrientation(LinearLayout.HORIZONTAL);
+        speeds.setGravity(Gravity.CENTER_VERTICAL);
+        float[] presets = {0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
+        for (int i = 0; i < presets.length; i++) {
+            final float speed = presets[i];
+            MaterialButton button = actionButton(formatSpeed(speed) + "x", Action.SECONDARY, v -> {
+                if (!runtime.setPlaybackSpeed(speed)) {
+                    toast(runtime.queryStatus().getMessage() == null
+                            ? getString(R.string.replay_playback_note) : runtime.queryStatus().getMessage());
+                }
+            });
+            button.setEnabled(canPlay);
+            button.setAlpha(canPlay ? 1f : 0.45f);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            if (i > 0) params.setMarginStart(dp(6));
+            speeds.addView(button, params);
+        }
+        LinearLayout.LayoutParams speedsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        speedsParams.topMargin = dp(6);
+        speeds.setLayoutParams(speedsParams);
+        group.addView(speeds);
+
+        if (!canPlay) {
+            TextView note = textView(getString(R.string.replay_playback_note), 12, colorTextSecondary, false);
+            note.setLineSpacing(dp(2), 1f);
+            note.setPadding(0, dp(8), 0, 0);
+            group.addView(note);
+        }
+        return group;
+    }
+
+    private String formatSpeed(float speed) {
+        if (speed == (long) speed) return String.format(Locale.US, "%d", (long) speed);
+        return String.format(Locale.US, "%.2f", speed).replaceAll("0+$", "").replaceAll("\\.$", "");
+    }
+
+    private LinearLayout.LayoutParams heightParams(int width, int heightDp, int topMarginDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, dp(heightDp));
+        params.topMargin = dp(topMarginDp);
+        return params;
+    }
+
+    // ------------------------------------------------------------------ library actions
+
+    private void startImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/octet-stream", "application/zip", "application/x-zip-compressed", "*/*"
+        });
+        try {
+            importLauncher.launch(intent);
+        } catch (Exception error) {
+            toast(getString(R.string.replay_import_failed, message(error)));
+        }
+    }
+
+    private void importReplay(Uri uri) {
+        io.execute(() -> {
+            try {
+                ReplayClip clip = catalog.importReplay(uri);
+                runOnUiThread(() -> {
+                    toast(getString(R.string.replay_import_done, clip.getFile().getName()));
+                    refreshLibrary(true);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> toast(getString(R.string.replay_import_failed, message(error))));
+            }
+        });
+    }
+
+    private void refreshLibrary(boolean recoverFirst) {
+        final int generation = ++refreshGeneration;
+        io.execute(() -> {
+            if (recoverFirst) {
+                try {
+                    catalog.recoverIncomplete();
+                } catch (Exception ignored) {
+                }
+            }
+            List<ReplayClip> clips = catalog.list();
+            runOnUiThread(() -> {
+                if (generation != refreshGeneration || isFinishing() || isDestroyed()) return;
+                renderLibrary(clips);
+            });
+        });
+    }
+
+    private void renderLibrary(List<ReplayClip> clips) {
+        libraryContainer.removeAllViews();
+        libraryCount.setText(String.valueOf(clips.size()));
+        libraryEmpty.setVisibility(clips.isEmpty() ? View.VISIBLE : View.GONE);
+        for (ReplayClip clip : clips) libraryContainer.addView(clipRow(clip));
+        if (selectedClip != null) {
+            boolean stillThere = false;
+            for (ReplayClip clip : clips) {
+                if (clip.getFile().equals(selectedClip.getFile())) {
+                    stillThere = true;
+                    break;
+                }
+            }
+            if (!stillThere) closeEditor();
+        }
+    }
+
+    private View clipRow(ReplayClip clip) {
+        boolean selected = selectedClip != null && selectedClip.getFile().equals(clip.getFile());
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(rounded(selected ? colorAccentSoft : colorDefault, dp(14),
+                selected ? colorAccent : colorInner, selected ? 0x66 : 0xFF, dp(1)));
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.topMargin = dp(10);
+        row.setLayoutParams(rowParams);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = textView(clip.getDisplayName(), 14, colorTextPrimary, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nameParams.setMarginEnd(dp(8));
+        name.setLayoutParams(nameParams);
+        top.addView(name);
+        TextView typeChip = chip(clip.getExtension().toUpperCase(Locale.US),
+                clip.isRabbitFormat() ? colorAccentText : colorCyan,
+                clip.isRabbitFormat() ? colorAccentSoft : withAlpha(colorCyan, 0x22));
+        top.addView(typeChip);
+        row.addView(top);
+
+        TextView meta = textView(describeClip(clip), 12, colorTextSecondary, false);
+        meta.setPadding(0, dp(4), 0, 0);
+        row.addView(meta);
+
+        TextView hint = textView(getString(clip.isRabbitFormat()
+                ? R.string.replay_library_playable : R.string.replay_library_opaque), 12, colorTextSecondary, false);
+        hint.setLineSpacing(dp(2), 1f);
+        hint.setPadding(0, dp(4), 0, 0);
+        row.addView(hint);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        MaterialButton open = actionButton(getString(R.string.replay_open_editor), Action.PRIMARY, v -> openClip(clip));
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        openParams.topMargin = dp(12);
+        openParams.setMarginEnd(dp(8));
+        actions.addView(open, openParams);
+        MaterialButton delete = actionButton(getString(R.string.replay_delete), Action.DANGER, v -> confirmDelete(clip));
+        LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        deleteParams.topMargin = dp(12);
+        actions.addView(delete, deleteParams);
+        row.addView(actions);
+        return row;
+    }
+
+    private String describeClip(ReplayClip clip) {
+        String size = android.text.format.Formatter.formatShortFileSize(this, clip.getSizeBytes());
+        String date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(new Date(clip.getModifiedAtMs()));
+        return size + " · " + date;
+    }
+
+    private void confirmDelete(ReplayClip clip) {
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.replay_delete_title))
+                .setMessage(getString(R.string.replay_delete_message, clip.getDisplayName()))
+                .setPositiveButton(getString(R.string.replay_delete), (dialog, which) -> io.execute(() -> {
+                    boolean deleted = catalog.delete(clip);
+                    runOnUiThread(() -> {
+                        toast(getString(deleted ? R.string.replay_delete_done : R.string.replay_delete_failed));
+                        if (deleted && selectedClip != null && selectedClip.getFile().equals(clip.getFile())) closeEditor();
+                        refreshLibrary(false);
+                    });
+                }))
+                .setNegativeButton(getString(R.string.replay_cancel), null)
+                .show();
+    }
+
+    private void recoverIncomplete() {
+        io.execute(() -> {
+            StringBuilder message = new StringBuilder();
+            try {
+                for (kotlin.Pair<File, ReplayRecoveryResult> result : catalog.recoverIncomplete()) {
+                    ReplayRecoveryResult value = result.getSecond();
+                    if (value instanceof ReplayRecoveryResult.Recovered) {
+                        message.append(getString(R.string.replay_recover_done,
+                                ((ReplayRecoveryResult.Recovered) value).getSummary().getEventCount())).append("\n");
+                    } else if (value instanceof ReplayRecoveryResult.Salvaged) {
+                        ReplayRecoveryResult.Salvaged salvaged = (ReplayRecoveryResult.Salvaged) value;
+                        message.append(getString(R.string.replay_recover_done, salvaged.getEventsKept())).append("\n");
+                    } else if (value instanceof ReplayRecoveryResult.Unrecoverable) {
+                        message.append(getString(R.string.replay_recover_failed,
+                                ((ReplayRecoveryResult.Unrecoverable) value).getReason())).append("\n");
+                    }
+                }
+            } catch (Exception error) {
+                message.append(getString(R.string.replay_recover_failed, message(error)));
+            }
+            final String text = message.length() == 0
+                    ? getString(R.string.replay_recover_none)
+                    : message.toString().trim();
+            runOnUiThread(() -> {
+                toast(text);
+                refreshLibrary(false);
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------ editor
+
+    private void openClip(ReplayClip clip) {
+        selectedClip = clip;
+        selectedSummary = null;
+        editor = null;
+        durationMs = 0L;
+        playheadMs = 0L;
+        editorSection.setVisibility(View.VISIBLE);
+        editorTitle.setText(clip.getDisplayName());
+        editorNote.setText(getString(clip.isRabbitFormat()
+                ? R.string.replay_editor_none : R.string.replay_editor_opaque));
+        editorMeta.setText("");
+        editorSection.post(() -> editorSection.requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, editorSection.getWidth(), editorSection.getHeight()), true));
+        renderLibrary(catalog.list());
+        if (!clip.isRabbitFormat()) {
+            refreshEditorViews();
+            return;
+        }
+        editorNote.setText("…");
+        io.execute(() -> {
+            try {
+                ReplaySummary summary = ReplayFormat.readSummary(clip.getFile());
+                ReplayProject project = loadProjectOrNew(clip, summary);
+                runOnUiThread(() -> {
+                    if (selectedClip == null || !selectedClip.getFile().equals(clip.getFile())) return;
+                    selectedSummary = summary;
+                    durationMs = Math.max(summary.getDurationMs(), project.getDurationMs());
+                    editor = new ReplayProjectEditor(project);
+                    editorNote.setText(R.string.replay_editor_loaded);
+                    refreshEditorViews();
+                });
+            } catch (ReplayFormatException error) {
+                runOnUiThread(() -> {
+                    if (selectedClip == null || !selectedClip.getFile().equals(clip.getFile())) return;
+                    editorNote.setText(getString(R.string.replay_library_invalid, error.getMessage()));
+                    refreshEditorViews();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (selectedClip == null || !selectedClip.getFile().equals(clip.getFile())) return;
+                    editorNote.setText(getString(R.string.replay_library_invalid, message(error)));
+                    refreshEditorViews();
+                });
+            }
+        });
+    }
+
+    private ReplayProject loadProjectOrNew(ReplayClip clip, ReplaySummary summary) {
+        try {
+            ReplayProject saved = projectStore.load(clip.getDisplayName());
+            return saved;
+        } catch (Exception ignored) {
+        }
+        return new ReplayProject(
+                1,
+                clip.getDisplayName(),
+                clip.getFile().getName(),
+                System.currentTimeMillis(),
+                summary.getDurationMs(),
+                new ArrayList<>()
+        );
+    }
+
+    private void closeEditor() {
+        selectedClip = null;
+        selectedSummary = null;
+        editor = null;
+        durationMs = 0L;
+        playheadMs = 0L;
+        editorSection.setVisibility(View.GONE);
+    }
+
+    private void setPlayhead(long positionMs) {
+        playheadMs = Math.max(0L, durationMs > 0L ? Math.min(positionMs, durationMs) : positionMs);
+        if (timeline != null) timeline.setPlayheadMs(playheadMs);
+        if (scrubBar != null && durationMs > 0L) {
+            scrubBar.setProgress((int) (playheadMs * 1000L / durationMs));
+        }
+        refreshPathViews();
+    }
+
+    private void refreshEditorViews() {
+        if (editorSection.getVisibility() != View.VISIBLE) return;
+        boolean hasRecording = editor != null && selectedSummary != null;
+        if (hasRecording) {
+            editorMeta.setText(getString(R.string.replay_editor_meta,
+                    selectedSummary.getEventCount(), selectedSummary.getCheckpointCount(),
+                    ReplayTimelineView.formatTime(durationMs)));
+            editorMeta.setVisibility(View.VISIBLE);
+        } else {
+            editorMeta.setVisibility(View.GONE);
+        }
+        boolean editable = editor != null;
+        addKeyframeButton.setEnabled(editable);
+        addKeyframeButton.setAlpha(editable ? 1f : 0.45f);
+        undoButton.setEnabled(editable && editor.getCanUndo());
+        undoButton.setAlpha(editable && editor.getCanUndo() ? 1f : 0.45f);
+        redoButton.setEnabled(editable && editor.getCanRedo());
+        redoButton.setAlpha(editable && editor.getCanRedo() ? 1f : 0.45f);
+        saveProjectButton.setEnabled(editable);
+        saveProjectButton.setAlpha(editable ? 1f : 0.45f);
+        timeline.setVisibility(editable ? View.VISIBLE : View.GONE);
+        scrubBar.setVisibility(editable ? View.VISIBLE : View.GONE);
+        playbackGroup.setVisibility(editable ? View.VISIBLE : View.GONE);
+
+        if (!editable) {
+            keyframeContainer.removeAllViews();
+            keyframeEmpty.setVisibility(View.GONE);
+            poseText.setText(R.string.replay_pose_none);
+            pathView.setPath(null, null, null);
+            return;
+        }
+        List<CameraKeyframe> keyframes = editor.getProject().getCameraKeyframes();
+        List<Long> keyTimes = new ArrayList<>();
+        for (CameraKeyframe key : keyframes) keyTimes.add(key.getTimeMs());
+        timeline.setData(durationMs, new ArrayList<>(), keyTimes);
+        timeline.setPlayheadMs(playheadMs);
+        buildKeyframeRows(keyframes);
+        refreshPathViews();
+    }
+
+    private void buildKeyframeRows(List<CameraKeyframe> keyframes) {
+        keyframeContainer.removeAllViews();
+        keyframeEmpty.setVisibility(keyframes.isEmpty() ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < keyframes.size(); i++) {
+            CameraKeyframe key = keyframes.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(6), dp(8));
+            row.setBackground(rounded(colorDefault, dp(12), colorInner, 0x80, dp(1)));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowParams.topMargin = dp(8);
+            row.setLayoutParams(rowParams);
+
+            LinearLayout labels = new LinearLayout(this);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            TextView title = textView(String.format(Locale.US, "X %.2f · Y %.2f · Z %.2f", key.getX(), key.getY(), key.getZ()),
+                    12, colorTextPrimary, false);
+            title.setSingleLine(true);
+            labels.addView(title);
+            TextView sub = textView(getString(R.string.replay_keyframe_meta,
+                    ReplayTimelineView.formatTime(key.getTimeMs()),
+                    getString(key.getInterpolation() == CameraInterpolation.SMOOTHSTEP
+                            ? R.string.replay_interpolation_smooth : R.string.replay_interpolation_linear),
+                    key.getFovDegrees()), 11, colorTextSecondary, false);
+            labels.addView(sub);
+            LinearLayout.LayoutParams labelsParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            row.addView(labels, labelsParams);
+
+            final int index = i;
+            MaterialButton edit = actionButton(getString(R.string.replay_edit), Action.SECONDARY, v -> openKeyframeDialog(index));
+            edit.setLayoutParams(new LinearLayout.LayoutParams(dp(64), dp(36)));
+            row.addView(edit);
+            MaterialButton remove = actionButton(getString(R.string.replay_remove), Action.DANGER, v -> {
+                if (editor != null && editor.removeKeyframe(index)) refreshEditorViews();
+            });
+            LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(dp(76), dp(36));
+            removeParams.setMarginStart(dp(6));
+            row.addView(remove, removeParams);
+            keyframeContainer.addView(row);
+        }
+    }
+
+    private void refreshPathViews() {
+        if (editor == null) return;
+        ReplayProject project = editor.getProject();
+        List<CameraKeyframe> keyframes = project.getCameraKeyframes();
+        List<CameraPose> keyPoses = new ArrayList<>();
+        for (CameraKeyframe key : keyframes) {
+            keyPoses.add(new CameraPose(key.getX(), key.getY(), key.getZ(),
+                    key.getYawDegrees(), key.getPitchDegrees(), key.getFovDegrees()));
+        }
+        CameraPose current = ReplayCameraPath.INSTANCE.sample(keyframes, playheadMs);
+        if (current == null) {
+            poseText.setText(R.string.replay_pose_none);
+        } else {
+            poseText.setText(getString(R.string.replay_pose_format,
+                    current.getX(), current.getY(), current.getZ(),
+                    current.getYawDegrees(), current.getPitchDegrees(), current.getFovDegrees()));
+        }
+        List<CameraPose> samples = ReplayCameraPath.INSTANCE.previewSamples(
+                keyframes, Math.max(durationMs, maxKeyTime(keyframes)), 48);
+        pathView.setPath(samples, keyPoses, current);
+        timeline.setKeyframes(timesOf(keyframes));
+        timeline.setPlayheadMs(playheadMs);
+    }
+
+    private long maxKeyTime(List<CameraKeyframe> keyframes) {
+        long max = 0L;
+        for (CameraKeyframe key : keyframes) max = Math.max(max, key.getTimeMs());
+        return max;
+    }
+
+    private List<Long> timesOf(List<CameraKeyframe> keyframes) {
+        List<Long> times = new ArrayList<>();
+        for (CameraKeyframe key : keyframes) times.add(key.getTimeMs());
+        return times;
+    }
+
+    private void openKeyframeDialog(int editIndex) {
+        if (editor == null) return;
+        boolean editing = editIndex >= 0;
+        ReplayProject project = editor.getProject();
+        CameraKeyframe existing = editing ? project.getCameraKeyframes().get(editIndex) : null;
+        CameraPose base = existing != null
+                ? new CameraPose(existing.getX(), existing.getY(), existing.getZ(),
+                existing.getYawDegrees(), existing.getPitchDegrees(), existing.getFovDegrees())
+                : ReplayCameraPath.INSTANCE.sample(project.getCameraKeyframes(), playheadMs);
+        if (base == null) base = new CameraPose(0.0, 64.0, 0.0, 0.0, 0.0, DEFAULT_FOV);
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        EditText xField = numberField(form, R.string.replay_field_x, base.getX());
+        EditText yField = numberField(form, R.string.replay_field_y, base.getY());
+        EditText zField = numberField(form, R.string.replay_field_z, base.getZ());
+        EditText yawField = numberField(form, R.string.replay_field_yaw, base.getYawDegrees());
+        EditText pitchField = numberField(form, R.string.replay_field_pitch, base.getPitchDegrees());
+        EditText fovField = numberField(form, R.string.replay_field_fov, base.getFovDegrees());
+
+        final CameraInterpolation[] interpolation = {
+                existing != null ? existing.getInterpolation() : CameraInterpolation.SMOOTHSTEP
+        };
+        final MaterialButton easingButton = new MaterialButton(this);
+        styleButton(easingButton, Action.SECONDARY);
+        easingButton.setAllCaps(false);
+        easingButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        easingButton.setText(String.format(Locale.US, "%s: %s",
+                getString(R.string.replay_interpolation_smooth),
+                getString(interpolation[0] == CameraInterpolation.SMOOTHSTEP
+                        ? R.string.replay_interpolation_smooth : R.string.replay_interpolation_linear)));
+        easingButton.setOnClickListener(v -> {
+            interpolation[0] = interpolation[0] == CameraInterpolation.SMOOTHSTEP
+                    ? CameraInterpolation.LINEAR : CameraInterpolation.SMOOTHSTEP;
+            easingButton.setText(String.format(Locale.US, "%s: %s",
+                    getString(R.string.replay_interpolation_smooth),
+                    getString(interpolation[0] == CameraInterpolation.SMOOTHSTEP
+                            ? R.string.replay_interpolation_smooth : R.string.replay_interpolation_linear)));
+        });
+        LinearLayout.LayoutParams easingParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        easingParams.topMargin = dp(8);
+        form.addView(easingButton, easingParams);
+
+        long keyTime = editing ? existing.getTimeMs() : playheadMs;
+        TextView timeLabel = textView("@ " + ReplayTimelineView.formatTime(keyTime), 12, colorTextSecondary, false);
+        timeLabel.setPadding(0, dp(10), 0, 0);
+        form.addView(timeLabel);
+
+        new AlertDialog.Builder(this)
+                .setTitle(getString(editing ? R.string.replay_keyframe_edit_title : R.string.replay_keyframe_add_title))
+                .setView(form)
+                .setPositiveButton(getString(R.string.replay_ok), (dialog, which) -> {
+                    CameraKeyframe keyframe = new CameraKeyframe(
+                            keyTime,
+                            parseDouble(xField, Double.NaN), parseDouble(yField, Double.NaN),
+                            parseDouble(zField, Double.NaN), parseDouble(yawField, Double.NaN),
+                            parseDouble(pitchField, Double.NaN), parseDouble(fovField, Double.NaN),
+                            interpolation[0]);
+                    if (!editor.canAddKeyframe(keyframe)
+                            || keyframe.getFovDegrees() < 30.0 || keyframe.getFovDegrees() > 120.0) {
+                        toast(getString(R.string.replay_keyframe_bad));
+                        return;
+                    }
+                    boolean changed = editing
+                            ? editor.updateKeyframe(editIndex, keyframe)
+                            : editor.addKeyframe(keyframe);
+                    if (changed) {
+                        toast(getString(R.string.replay_keyframe_added, ReplayTimelineView.formatTime(keyTime)));
+                        refreshEditorViews();
+                    }
+                })
+                .setNegativeButton(getString(R.string.replay_cancel), null)
+                .show();
+    }
+
+    private EditText numberField(LinearLayout form, int labelRes, double value) {
+        TextView label = textView(getString(labelRes), 11, colorTextSecondary, false);
+        label.setPadding(0, dp(6), 0, 0);
+        form.addView(label);
+        EditText field = new EditText(this);
+        field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        field.setText(String.format(Locale.US, "%.3f", value));
+        field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        field.setTextColor(colorTextPrimary);
+        setFont(field, Typeface.NORMAL);
+        form.addView(field);
+        return field;
+    }
+
+    private double parseDouble(EditText field, double fallback) {
+        try {
+            return Double.parseDouble(field.getText().toString().trim().replace(',', '.'));
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    private void saveProject() {
+        if (editor == null || selectedClip == null) return;
+        ReplayProject current = editor.getProject();
+        ReplayProject project = new ReplayProject(
+                current.getSchemaVersion(), current.getTitle(), selectedClip.getFile().getName(),
+                current.getCreatedAtMs(), Math.max(durationMs, current.getDurationMs()),
+                current.getCameraKeyframes());
+        io.execute(() -> {
+            try {
+                File file = projectStore.save(project);
+                runOnUiThread(() -> toast(getString(R.string.replay_project_saved) + " (" + file.getName() + ")"));
+            } catch (Exception error) {
+                runOnUiThread(() -> toast(getString(R.string.replay_project_failed, message(error))));
+            }
+        });
+    }
+
+    private void armRecording() {
+        ReplayCapabilities caps = runtime.capabilities();
+        if (!caps.getNativeRecording() || runtime.queryStatus().getState() == ReplayState.UNAVAILABLE) {
+            toast(getString(R.string.replay_record_unavailable));
+            return;
+        }
+        if (!runtime.armRecording("replay_" + System.currentTimeMillis())) {
+            toast(runtime.queryStatus().getMessage() == null
+                    ? getString(R.string.replay_record_unavailable) : runtime.queryStatus().getMessage());
+            return;
+        }
+        toast("Recording armed: " + runtime.queryStatus().getMessage());
+    }
+
+    private String message(Exception error) {
+        return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+}

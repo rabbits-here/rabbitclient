@@ -12,11 +12,17 @@ Rabbit Client's existing Mod Menu now includes exactly three Bedrock content int
 
 [AppleSkin - Bedrock Port](https://www.curseforge.com/minecraft-bedrock/addons/appleskin-bedrock-port) provides a saturation bar and food restoration information for vanilla and custom food. Its author explicitly notes that it is not a complete Java-port because Bedrock JSON UI cannot provide the full exhaustion and restored-health behavior, and that it is incompatible with add-ons that use titles. Rabbit Client links to the published artifact instead of reusing its code or assets; the listing does not grant permission to copy the implementation.
 
-### Replay Mod — Available conditionally
+### Rabbit Replay — Studio and editor available, native engine blocked
 
-[ReplayCraft](https://github.com/darkblockgaming/ReplayCraft) is a Bedrock add-on that records and replays gameplay using Bedrock Script API/server-ui APIs. Its repository currently describes a Bedrock 1.26.20 target, so Rabbit Client opens it through the compatibility-filtered content flow rather than claiming universal support. Replay playback and recording are performed by the add-on inside Minecraft, not by a launcher toggle. The repository page inspected for this integration did not expose a clear license grant, so Rabbit Client does not bundle it.
+The old informational "Bedrock Replay" row was removed in `f008dc7` and its README text was stale. It is replaced by a real tool entry, **Rabbit Replay** (Mod Menu → Tools). The module opens **Rabbit Replay Studio**, which has:
 
-The CurseForge catalog also contains other Bedrock replay projects, including Replay Mod Lite and Replay Director. They were not bundled because their target versions and licenses must be checked per release.
+- a local replay library for `.rbr` (Rabbit format) and opaque `.flrreplay` import, duplicate-safe import, safe delete and crash recovery of `.rbr.partial` files;
+- a real camera path editor (keyframes, linear/smoothstep easing, shortest-angle yaw, FOV, preview, undo/redo, separate JSON projects);
+- honest engine status: in-game recording, playback and camera injection report `UNAVAILABLE` because no verified native hook exists in this repository.
+
+The `.rbr` format, recorder storage, deterministic seek transport and camera math are implemented and unit-tested. See [docs/replay/README.md](docs/replay/README.md) and [docs/replay/FEASIBILITY.md](docs/replay/FEASIBILITY.md).
+
+[ReplayCraft](https://github.com/darkblockgaming/ReplayCraft) is a separate Bedrock add-on (GPL-3.0) that records and replays inside Minecraft with the Script API. Rabbit Client does not bundle or copy it; users can still install it through the existing content import / CurseForge flow and must match its Minecraft version target.
 
 ## Discord Rich Presence
 

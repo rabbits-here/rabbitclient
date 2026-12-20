@@ -1,8 +1,10 @@
 package org.levimc.launcher.core.mods.inbuilt.overlay;
 
 import android.app.Activity;
+import android.content.Intent;
 
 import org.levimc.launcher.core.mods.inbuilt.model.ModIds;
+import org.levimc.launcher.ui.activities.ReplayStudioActivity;
 
 /**
  * Floating button for a launcher-side tool. The button itself is the module: it appears when the
@@ -40,6 +42,9 @@ public class ToolButtonOverlay extends BaseOverlayButton {
                 break;
             case ModIds.RABBIT_DIAGNOSTICS:
                 LauncherTools.showDiagnostics(activity, overlayView);
+                break;
+            case ModIds.RABBIT_REPLAY:
+                activity.startActivity(new Intent(activity, ReplayStudioActivity.class));
                 break;
             default:
                 break;
