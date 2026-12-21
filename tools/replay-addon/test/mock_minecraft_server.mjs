@@ -1,0 +1,368 @@
+// Test double for @minecraft/server 1.17.0 (stable track, Minecraft 1.21.60+).
+//
+// Event and API shapes follow the official @minecraft/server@1.17.0 index.d.ts:
+//   - EntityRemoveAfterEvent: removedEntityId, typeId (no location)
+//   - PlayerLeaveAfterEvent: playerId, playerName
+//   - EntityHurtAfterEvent: hurtEntity, damage, damageSource.cause
+//   - EntitySpawnAfterEvent: entity, cause
+//   - PlayerBreakBlockAfterEvent: player, block, brokenBlockPermutation, dimension
+//   - PlayerPlaceBlockAfterEvent: player, block, dimension
+//   - ScriptEventCommandMessageAfterEvent: id, message, sourceType
+//   - System: currentTick, runInterval(callback, tickInterval), clearRun(runId)
+//   - World: getAllPlayers(), getDynamicProperty(), setDynamicProperty(), sendMessage(),
+//     getTimeOfDay(), afterEvents.*
+//
+// This is a Node test double. It is not Minecraft and cannot prove in-game behavior.
+
+const SIGNALS = [
+  "playerBreakBlock",
+  "playerPlaceBlock",
+  "entitySpawn",
+  "entityRemove",
+  "entityHurt",
+  "playerLeave",
+  "scriptEventReceive",
+];
+const SCRIPT_SIGNALS = new Set(["scriptEventReceive"]);
+const MAX_DYNAMIC_STRING = 32767;
+
+const state = {
+  players: [],
+  messages: [],
+  currentTick: 0,
+  timeOfDay: 1000,
+  dynamicProperties: new Map(),
+  intervals: new Map(),
+  nextRunId: 1,
+  clearedRunIds: [],
+  signalModes: new Map(),
+  dynamicWriteFailure: null,
+  failGetAllPlayers: false,
+  failPlayerMethods: new Set(),
+};
+
+function createSignal(name) {
+  const handlers = [];
+  return {
+    _mockName: name,
+    _handlers: handlers,
+    subscribe(callback) {
+      if (typeof callback !== "function") throw new TypeError("Signal callback must be a function");
+      handlers.push(callback);
+      return (removed) => {
+        const index = handlers.indexOf(removed || callback);
+        if (index >= 0) handlers.splice(index, 1);
+      };
+    },
+  };
+}
+
+const worldAfterEvents = {};
+const systemAfterEvents = {};
+
+function rebuildSignals() {
+  for (const key of Object.keys(worldAfterEvents)) delete worldAfterEvents[key];
+  for (const key of Object.keys(systemAfterEvents)) delete systemAfterEvents[key];
+  for (const name of SIGNALS) {
+    const target = SCRIPT_SIGNALS.has(name) ? systemAfterEvents : worldAfterEvents;
+    const mode = state.signalModes.get(name) || "normal";
+    if (mode === "missing") {
+      target[name] = undefined;
+    } else if (mode === "throws") {
+      target[name] = {
+        subscribe() {
+          throw new Error("Signal " + name + " is not available in this test");
+        },
+      };
+    } else {
+      target[name] = createSignal(name);
+    }
+  }
+}
+
+function getAllPlayers() {
+  if (state.failGetAllPlayers) throw new Error("getAllPlayers is not available in this test");
+  return state.players.slice();
+}
+
+function getDynamicProperty(identifier) {
+  return state.dynamicProperties.get(identifier);
+}
+
+function setDynamicProperty(identifier, value) {
+  if (state.dynamicWriteFailure) state.dynamicWriteFailure(identifier, value);
+  if (typeof identifier !== "string" || identifier.length === 0) {
+    throw new TypeError("Dynamic property identifier must be a non-empty string");
+  }
+  if (value === undefined) {
+    state.dynamicProperties.delete(identifier);
+    return;
+  }
+  if (typeof value === "string" && value.length > MAX_DYNAMIC_STRING) {
+    throw new Error("Dynamic property string is longer than " + MAX_DYNAMIC_STRING + " characters");
+  }
+  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean" &&
+      typeof value !== "object") {
+    throw new TypeError("Unsupported dynamic property value type: " + typeof value);
+  }
+  state.dynamicProperties.set(identifier, value);
+}
+
+function sendMessage(message) {
+  state.messages.push(String(message));
+}
+
+function getTimeOfDay() {
+  return state.timeOfDay;
+}
+
+export const world = {
+  afterEvents: worldAfterEvents,
+  beforeEvents: {},
+  getAllPlayers,
+  getDynamicProperty,
+  setDynamicProperty,
+  sendMessage,
+  getTimeOfDay,
+};
+
+function runInterval(callback, tickInterval) {
+  if (typeof callback !== "function") throw new TypeError("runInterval callback must be a function");
+  const period = tickInterval === undefined ? 1 : Math.floor(Number(tickInterval));
+  if (!Number.isFinite(period) || period <= 0) {
+    throw new RangeError("runInterval tickInterval must be a positive number");
+  }
+  const id = state.nextRunId++;
+  state.intervals.set(id, {
+    id,
+    callback,
+    interval: period,
+    nextTick: state.currentTick + period,
+  });
+  return id;
+}
+
+function clearRun(runId) {
+  if (state.intervals.delete(runId)) state.clearedRunIds.push(runId);
+}
+
+export const system = {
+  afterEvents: systemAfterEvents,
+  get currentTick() {
+    return state.currentTick;
+  },
+  runInterval,
+  clearRun,
+};
+
+// ------------------------------------------------------------------ realistic game objects
+
+export function createPlayer(options = {}) {
+  const location = options.location || { x: 0, y: 64, z: 0 };
+  const rotation = options.rotation || { x: 0, y: 0 };
+  const velocity = options.velocity || { x: 0, y: 0, z: 0 };
+  return {
+    id: options.id || "player-1",
+    name: options.name || "Steve",
+    typeId: "minecraft:player",
+    location: { x: location.x, y: location.y, z: location.z },
+    dimension: { id: options.dimension || "minecraft:overworld" },
+    selectedSlotIndex: options.selectedSlotIndex || 0,
+    _rotation: { x: rotation.x, y: rotation.y },
+    _velocity: { x: velocity.x, y: velocity.y, z: velocity.z },
+    getRotation() {
+      if (state.failPlayerMethods.has("getRotation")) throw new Error("getRotation is not available");
+      return { x: this._rotation.x, y: this._rotation.y };
+    },
+    getVelocity() {
+      if (state.failPlayerMethods.has("getVelocity")) throw new Error("getVelocity is not available");
+      return { x: this._velocity.x, y: this._velocity.y, z: this._velocity.z };
+    },
+  };
+}
+
+export function createEntity(options = {}) {
+  const location = options.location || { x: 0, y: 64, z: 0 };
+  return {
+    id: options.id || "entity-1",
+    typeId: options.typeId || "minecraft:zombie",
+    location: { x: location.x, y: location.y, z: location.z },
+    dimension: { id: options.dimension || "minecraft:overworld" },
+  };
+}
+
+export function createBlock(typeId, location, dimension = "minecraft:overworld") {
+  return {
+    typeId,
+    type: { id: typeId },
+    location: { x: location.x, y: location.y, z: location.z },
+    dimension: { id: dimension },
+  };
+}
+
+export function breakBlockEvent(player, typeId, location) {
+  const block = createBlock(typeId, location, player.dimension.id);
+  return {
+    player,
+    block,
+    dimension: block.dimension,
+    brokenBlockPermutation: { type: { id: typeId } },
+  };
+}
+
+export function placeBlockEvent(player, typeId, location) {
+  const block = createBlock(typeId, location, player.dimension.id);
+  return { player, block, dimension: block.dimension };
+}
+
+export function entitySpawnEvent(entity, cause = "Spawned") {
+  return { entity, cause };
+}
+
+// Official 1.17.0 shape: no location field.
+export function entityRemoveEvent(entity) {
+  return { removedEntityId: String(entity.id), typeId: entity.typeId };
+}
+
+export function entityHurtEvent(entity, damage, cause = "entityAttack") {
+  return { hurtEntity: entity, damage, damageSource: { cause } };
+}
+
+export function playerLeaveEvent(player) {
+  return { playerId: player.id, playerName: player.name };
+}
+
+// ------------------------------------------------------------------ mock controls
+
+export const mock = {
+  reset(options = {}) {
+    if (!options.keepPlayers) state.players = [];
+    if (!options.keepStorage) state.dynamicProperties.clear();
+    state.messages = [];
+    state.currentTick = options.currentTick || 0;
+    state.timeOfDay = options.timeOfDay === undefined ? 1000 : options.timeOfDay;
+    state.intervals.clear();
+    state.nextRunId = 1;
+    state.clearedRunIds = [];
+    state.signalModes.clear();
+    state.dynamicWriteFailure = null;
+    state.failGetAllPlayers = false;
+    state.failPlayerMethods.clear();
+    world.getTimeOfDay = getTimeOfDay;
+    rebuildSignals();
+  },
+
+  get messages() {
+    return state.messages.slice();
+  },
+
+  setPlayers(players) {
+    state.players = players.slice();
+  },
+
+  addPlayer(player) {
+    state.players.push(player);
+  },
+
+  removePlayer(nameOrId) {
+    state.players = state.players.filter((p) => p.name !== nameOrId && p.id !== nameOrId);
+  },
+
+  setTimeOfDay(value) {
+    state.timeOfDay = value;
+  },
+
+  setTimeOfDayAvailable(available) {
+    world.getTimeOfDay = available ? getTimeOfDay : undefined;
+  },
+
+  seedStorage(values) {
+    for (const [key, value] of Object.entries(values)) {
+      state.dynamicProperties.set(key, value);
+    }
+  },
+
+  storageKeys() {
+    return Array.from(state.dynamicProperties.keys()).sort();
+  },
+
+  setSignalMode(name, mode) {
+    state.signalModes.set(name, mode);
+    rebuildSignals();
+  },
+
+  subscriberCount(name) {
+    const target = SCRIPT_SIGNALS.has(name) ? systemAfterEvents : worldAfterEvents;
+    const signal = target[name];
+    if (!signal || !Array.isArray(signal._handlers)) return -1;
+    return signal._handlers.length;
+  },
+
+  emitAfterEvent(name, event) {
+    const target = SCRIPT_SIGNALS.has(name) ? systemAfterEvents : worldAfterEvents;
+    const signal = target[name];
+    if (!signal || !Array.isArray(signal._handlers)) return false;
+    for (const handler of signal._handlers.slice()) handler(event);
+    return true;
+  },
+
+  emitScriptEvent(id, message = "") {
+    return this.emitAfterEvent("scriptEventReceive", {
+      id,
+      message,
+      sourceType: "Server",
+    });
+  },
+
+  advance(ticks) {
+    for (let step = 0; step < ticks; step++) {
+      state.currentTick += 1;
+      let guard = 0;
+      while (true) {
+        const due = Array.from(state.intervals.values())
+          .filter((entry) => entry.nextTick <= state.currentTick)
+          .sort((a, b) => a.nextTick - b.nextTick || a.id - b.id);
+        if (due.length === 0) break;
+        const entry = due[0];
+        entry.nextTick += entry.interval;
+        entry.callback();
+        if (++guard > 1000) throw new Error("Mock interval loop did not settle");
+      }
+    }
+  },
+
+  activeIntervals() {
+    return Array.from(state.intervals.values()).map((entry) => ({
+      id: entry.id,
+      interval: entry.interval,
+      nextTick: entry.nextTick,
+    }));
+  },
+
+  activeRunIds() {
+    return Array.from(state.intervals.keys()).sort((a, b) => a - b);
+  },
+
+  clearedRunIds() {
+    return state.clearedRunIds.slice();
+  },
+
+  failDynamicPropertyWrites(message = "dynamic property write failed") {
+    state.dynamicWriteFailure = () => {
+      throw new Error(message);
+    };
+  },
+
+  failPlayerMethod(name) {
+    state.failPlayerMethods.add(name);
+  },
+
+  clearPlayerMethodFailure(name) {
+    if (name === undefined) state.failPlayerMethods.clear();
+    else state.failPlayerMethods.delete(name);
+  },
+
+  setGetAllPlayersFailure(value) {
+    state.failGetAllPlayers = value;
+  },
+};

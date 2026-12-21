@@ -21,6 +21,7 @@ const SAMPLE_INTERVAL = Trace.SAMPLE_INTERVAL_TICKS;
 const ENTITY_RADIUS = 64;
 const ENTITY_RADIUS_SQ = ENTITY_RADIUS * ENTITY_RADIUS;
 const PREFIX = "[Rabbit Replay] ";
+const PERSIST_CHUNK_LIMIT = Math.ceil(Trace.MAX_PERSIST_CHARS / Trace.PERSIST_CHUNK_SIZE);
 
 let trace = null;
 let active = false;
@@ -218,10 +219,13 @@ subscribe(world.afterEvents.entitySpawn, function (event) {
 
 subscribe(world.afterEvents.entityRemove, function (event) {
   if (!active || !event) return;
+  if (!event.removedEntityId && !event.typeId) return;
   const player = ownerPlayer();
   if (!player) return;
   try {
     if (event.typeId === "minecraft:player") return;
+    // 1.17.0 EntityRemoveAfterEvent has only removedEntityId and typeId, no location.
+    // Keep the optional location guard in case a newer API adds entityLocation.
     if (event.entityLocation && !nearOwner(event.entityLocation, player)) return;
     record({
       t: tick(),
@@ -262,10 +266,20 @@ subscribe(world.afterEvents.playerLeave, function (event) {
 
 // ------------------------------------------------------------------ storage
 
+function persistedCount() {
+  try {
+    let count = Number(world.getDynamicProperty("rbr:count") || 0);
+    if (!Number.isFinite(count) || count <= 0) return 0;
+    count = Math.floor(count);
+    return count > PERSIST_CHUNK_LIMIT ? PERSIST_CHUNK_LIMIT : count;
+  } catch (ignored) {
+    return 0;
+  }
+}
+
 function clearPersisted() {
   try {
-    const count = Number(world.getDynamicProperty("rbr:count") || 0);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < PERSIST_CHUNK_LIMIT; i++) {
       world.setDynamicProperty("rbr:c" + i, undefined);
     }
     world.setDynamicProperty("rbr:count", 0);
@@ -281,7 +295,7 @@ function persistTrace(text) {
       return false;
     }
     const chunks = Trace.splitChunks(text, Trace.PERSIST_CHUNK_SIZE);
-    const oldCount = Number(world.getDynamicProperty("rbr:count") || 0);
+    const oldCount = persistedCount();
     for (let i = 0; i < chunks.length; i++) {
       world.setDynamicProperty("rbr:c" + i, chunks[i]);
     }
@@ -298,7 +312,7 @@ function persistTrace(text) {
 
 function loadPersisted() {
   try {
-    const count = Number(world.getDynamicProperty("rbr:count") || 0);
+    const count = persistedCount();
     if (!count) return null;
     let text = "";
     for (let i = 0; i < count; i++) {
@@ -306,7 +320,8 @@ function loadPersisted() {
       if (typeof part !== "string") return null;
       text += part;
     }
-    return text.length > 0 ? text : null;
+    if (text.length === 0 || text.length > Trace.MAX_PERSIST_CHARS) return null;
+    return text;
   } catch (ignored) {
     return null;
   }
@@ -334,6 +349,7 @@ function startRecording() {
     dimension: dimensionId(owner.dimension),
     recordedAtMs: Date.now(),
   });
+  Trace.addNote(trace, "recording_started", tick());
   active = true;
   sampleRun = system.runInterval(samplePlayer, SAMPLE_INTERVAL);
   worldRun = system.runInterval(sampleWorld, 20);
@@ -371,12 +387,20 @@ function stopRecording(save) {
 function exportTrace() {
   if (trace === null) {
     const saved = loadPersisted();
+    let parsed = null;
     if (saved) {
       try {
-        trace = Trace.parseTraceText(saved);
+        parsed = Trace.parseTraceText(saved);
       } catch (ignored) {
-        trace = null;
+        parsed = null;
       }
+    }
+    if (parsed) {
+      trace = parsed;
+    } else if (saved !== null || persistedCount() > 0) {
+      world.sendMessage(PREFIX + "Saved trace is corrupted and cannot be exported. " +
+        "Use /scriptevent rbr:clear to remove it.");
+      return;
     }
   }
   if (trace === null) {
@@ -390,7 +414,7 @@ function exportTrace() {
   }
   world.sendMessage(PREFIX + "Export sent: " + trace.events.length + " events in " +
     (lines.length - 1) + " chat lines. Copy every line that starts with " + Trace.CHAT_PREFIX +
-    " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
+    " or " + Trace.CHAT_CONT_PREFIX + " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
 }
 
 function sendStatus() {

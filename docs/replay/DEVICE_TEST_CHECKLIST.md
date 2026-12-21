@@ -34,6 +34,10 @@ ReplayCore hook exists in this build.
 
 ## C. Add-on recorder and `.rbrtrace` import (Phase 3)
 
+The Node harness (`node tools/replay-addon/test_main.mjs`) runs the real `main.js` with a
+mock `@minecraft/server` 1.17.0. It checks the glue and edge cases, but it is **not** a
+Minecraft test. The items below still need a real device.
+
 - [ ] Install `tools/replay-addon/rabbit_replay_bp` in a Minecraft Bedrock 1.21.60+ world with
       cheats on.
 - [ ] `/scriptevent rbr:help` lists the commands.

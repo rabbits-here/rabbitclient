@@ -120,10 +120,10 @@ All are stable-track events. `/scriptevent` requires cheats. No experiment toggl
 | Block broken by the recording player | Event | `break` |
 | Block placed by the recording player | Event | `place` |
 | Entity spawn within 64 blocks | Event | `entity_spawn` |
-| Entity remove within 64 blocks | Event | `entity_remove` |
+| Entity remove in loaded world | Event | `entity_remove` (`EntityRemoveAfterEvent` has no location in 1.17.0; 64-block filter not possible) |
 | Entity hurt within 64 blocks | Event | `entity_hurt` |
 | World time of day | Every 20 ticks | `world` |
-| Recorder markers (start/stop/limit) | Start, stop, limit | `note` |
+| Recorder markers (start/stop/limit) | Start (`recording_started`), stop (`recording_stopped`), limit (`event_limit_reached`) | `note` |
 
 Not recorded: full inventory, health, weather, entities farther than 64 blocks, other
 players, non-player block changes, block states, particles, sounds, UI, FOV, camera preset,
@@ -213,6 +213,8 @@ pixel-perfect replay or for playback that rebuilds the world.
 | `tools/replay-addon/rabbit_replay_bp/scripts/trace.js` | `RBRTRACE1` format: create, add, serialize, chat chunks, join, parse |
 | `tools/replay-addon/rabbit_replay_bp/scripts/main.js` | Script API listeners, sampling loops, commands, dynamic property storage |
 | `tools/replay-addon/test_trace.mjs` | Node test of `trace.js` |
+| `tools/replay-addon/test_main.mjs` | Node runtime test of the real `main.js` (lifecycle and edge cases) |
+| `tools/replay-addon/test/mock_minecraft_server.mjs` | Mock `@minecraft/server` 1.17.0 (official event and API shapes) used by `test_main.mjs` |
 | `tools/replay-addon/sample_trace.rbrtrace` | Small sample trace for import tests and manual checks |
 | `tools/replay-addon/README.md` | Install, commands, limits |
 | `app/src/main/java/org/levimc/launcher/core/replay/AddonTraceImporter.kt` | Trace → `.rbr` converter |
@@ -232,10 +234,12 @@ with `RBR|END`. Copy those lines to a `.rbrtrace` file and import it in Rabbit R
 | APIs newer than 1.21.60 | `playerPlaceBlock`, `entityRemove` are guarded and skipped if absent; everything else is older stable API |
 | Platforms | Any Bedrock platform with behavior packs; Android ARM64 included |
 | Experiments | None needed (stable track only) |
-| Verified on a real Minecraft device | **No.** This environment has no ARM64 device with Minecraft. Verified by Node tests (add-on trace logic), JVM unit tests (converter and `.rbr` format), and a Gradle debug build. |
+| Verified on a real Minecraft device | **No.** This environment has no ARM64 device with Minecraft. Verified by Node tests (trace logic and `main.js` against a mock `@minecraft/server` 1.17.0), JVM unit tests (converter and `.rbr` format), and a Gradle debug build. |
 
-Honest claim: **partial event recording and `.rbr` import work in code and tests**. There is
-no full replay claim. No camera injection, no playback, no world reconstruction.
+Honest claim: **partial event recording and `.rbr` import work in code and tests**. The Node
+runtime test harness runs the real `main.js` against a mock Script API, but it is not
+Minecraft. There is no full replay claim. No camera injection, no playback, no world
+reconstruction.
 
 ## 10. Missing API list
 
@@ -262,17 +266,85 @@ For native integration:
     with permitted signatures for supported Minecraft versions.
 14. A physical ARM64 device with a pinned Minecraft version for hook and device tests.
 
-## 11. Build and test results
+## 11. Phase 3.1: full script runtime testing
 
-- Node: `node --check` on `trace.js` and `main.js` passed; `node tools/replay-addon/test_trace.mjs`
-  passed (trace round trip, `RBR|` / `RBR+|` chat chunks, limits). Manifest JSON parses.
+Before this phase, `test_trace.mjs` tested only `trace.js`, and `node --check main.js` checked
+only syntax. The Script API glue in `main.js` (listeners, timers, storage, commands) had
+never run.
+
+### Harness
+
+- `tools/replay-addon/test_main.mjs` registers a Node ESM loader hook
+  (`module.registerHooks`, Node 22.15+) that maps `@minecraft/server` to
+  `tools/replay-addon/test/mock_minecraft_server.mjs`. It then imports the **real**
+  `rabbit_replay_bp/scripts/main.js` with a fresh module query per scenario, so module state
+  (`trace`, `active`, interval handles) is new each time. No recorder logic is copied into
+  the tests.
+- The mock follows the official `@minecraft/server@1.17.0` `index.d.ts` shapes (fetched from
+  npm during development): `playerBreakBlock`, `playerPlaceBlock`, `entitySpawn`,
+  `entityRemove` (`removedEntityId`, `typeId` only, no location), `entityHurt`,
+  `playerLeave` (`playerId`, `playerName`), `scriptEventReceive`, `system.currentTick`,
+  `system.runInterval` / `clearRun`, `world.getAllPlayers`, `getDynamicProperty` /
+  `setDynamicProperty` (32,767-char string limit enforced), `sendMessage`, `getTimeOfDay`.
+- The mock has a fake tick clock: `advance(n)` fires scheduled intervals at their due ticks,
+  so the 2-tick player sampler and 20-tick world sampler run as scheduled. It also supports
+  failure injection: missing signal, `subscribe` throwing, removed `getTimeOfDay`,
+  `getAllPlayers` throwing, `getVelocity` / `getRotation` throwing, and dynamic property
+  write failure.
+
+### Scenarios covered (14 tests)
+
+1. Full lifecycle: load, `/scriptevent rbr:start`, movement/rotation/velocity/slot samples,
+   world time sample, block break and place, near entity spawn/hurt/remove, far and
+   player-entity and other-player filtering, stop, save in dynamic properties, export as
+   `RBR|` / `RBR+|` chat lines, reconstruct with `joinExportLines` + `parseTraceText`,
+   fresh-module restore from dynamic properties, status, export after reload, clear.
+2. Start while already recording (no extra intervals).
+3. Stop while idle (also `playerLeave` while idle).
+4. Start with no players in the world.
+5. Owner leaves during recording (saves and stops); other player leaves (does not stop).
+6. Event limit reached (auto stop, limit note, chat notice, too-large save notice,
+   in-memory export still works, later events ignored).
+7. Dynamic property save failure (reported, no crash, stop still completes).
+8. Corrupted saved trace: bad JSON, absurd `rbr:count` (999999999), missing chunk,
+   non-numeric count, valid header with bad event line; safe load, clear and next save.
+9. Missing or throwing signals and failing APIs (`playerPlaceBlock`, `entitySpawn`,
+   `entityHurt`, `entityRemove`, `playerLeave`, `getTimeOfDay`, `getAllPlayers`,
+   `getVelocity`, `getRotation`).
+10. Multiple players in one world (only the owner is sampled; other player's block events
+    and entities near the other player are ignored).
+11. Stop cancels every interval (`clearRun` for both handles, no callbacks after stop) and a
+    second recording starts with new interval handles.
+12. Clear while recording (stops without saving and removes old saved trace).
+13. Malformed events and unrelated `/scriptevent` ids are ignored.
+14. Multi-chunk persistence (320 break events > 28,000 chars): chunks stay within limits,
+    and a later short save removes stale chunks.
+
+### Bugs found and fixes
+
+| Bug found by the harness / review | Fix |
+|---|---|
+| Docs said the trace has a start marker, but `main.js` never wrote one (only stop/limit notes) | `startRecording` now adds `recording_started` note at `t=0` |
+| Export chat message told users to copy lines starting with `RBR|`, which skips `RBR+|` continuation lines | Message now says `RBR|` or `RBR+|` |
+| A corrupted or huge `rbr:count` dynamic property could make `clearPersisted` or `persistTrace` loop billions of times and hang the script | New `persistedCount()` validates and clamps to 15 chunks (`ceil(400000 / 28000)`); `clearPersisted` clears all 15 possible chunk slots |
+| A corrupted saved trace was reported as "No trace to export" | Export now reports "Saved trace is corrupted..." and points to `/scriptevent rbr:clear` |
+| An empty/malformed `entityRemove` event recorded an empty event | Ignore events with neither `removedEntityId` nor `typeId` |
+| `EntityRemoveAfterEvent` in official 1.17.0 has no location, so the "within 64 blocks" claim for removals was false | Claim corrected in README and this report; code keeps an optional `entityLocation` guard for a future API |
+
+## 12. Build and test results
+
+- Node syntax: `node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js` and
+  `trace.js` passed.
+- Node trace tests: `node tools/replay-addon/test_trace.mjs` passed (`4 events, 7 chat lines`).
+- Node runtime tests: `node tools/replay-addon/test_main.mjs` passed — **14 tests, 0 failed**
+  (tested on Node 24.22.1).
 - Gradle: `./gradlew testDebugUnitTest assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug`
-  — **BUILD SUCCESSFUL** (149 tasks, 7m 41s).
-- Unit tests: **308 tests, 0 failures, 0 errors, 0 skipped**. New file
-  `AddonTraceImporterTest`: 8 tests (event mapping, chat join, tick clamping, warnings, bad
-  input reject, duplicate/unsafe names, tick rate). `ReplayRuntimeTest` still checks that
-  native recording, playback and camera control stay off.
+  — **BUILD SUCCESSFUL** (149 tasks, 5m 56s).
+- Unit tests: **308 tests, 0 failures, 0 errors, 0 skipped** (`AddonTraceImporterTest`: 8
+  tests; `ReplayRuntimeTest` still checks that native recording, playback and camera control
+  stay off).
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (31,688,504 bytes).
 - Not run: any real Minecraft device or emulator test (no ARM64 device with Minecraft here).
-  The add-on scripts were not executed inside Minecraft in this environment. Items in
-  `DEVICE_TEST_CHECKLIST.md`, section C, cover that device test.
+  The Node mock harness is **not** a substitute for running the behavior pack inside
+  Minecraft, and it does not prove in-game behavior. Items in `DEVICE_TEST_CHECKLIST.md`,
+  section C, cover that device test.

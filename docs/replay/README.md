@@ -51,6 +51,7 @@ Where to find it in the app:
 | Replay camera injection / input capture | **Blocked** | No verified game camera hook |
 | `.flrreplay` playback | **Not supported** | Public layout/spec is not published |
 | Add-on recorder behavior pack | Prototype in `tools/replay-addon` | Stable `@minecraft/server` 1.17.0, Minecraft 1.21.60+; records partial data only |
+| Add-on script runtime tests (Node mock) | Implemented | Runs the real `main.js` against mock `@minecraft/server` 1.17.0 shapes; not a device test |
 | Import `.rbrtrace` add-on trace into `.rbr` | Implemented | Real converter with unit tests; header states the data is partial |
 | Full replay from add-on data | **Not supported** | No world snapshot, no FOV, no client-only state, playback stays disabled |
 

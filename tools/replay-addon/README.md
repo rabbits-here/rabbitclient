@@ -55,13 +55,17 @@ stay in memory only until you export them or leave the world.
 - Player pose every 2 ticks (10 samples per second): `x`, `y`, `z`, `yaw`, `pitch`, dimension,
   velocity, selected hotbar slot.
 - Block broken and block placed by the recording player (block id and block position).
-- Entity spawn, remove and hurt within 64 blocks of the recording player.
+- Entity spawn and hurt within 64 blocks of the recording player.
+- Entity removals in the loaded world. `EntityRemoveAfterEvent` in `@minecraft/server`
+  1.17.0 has only `removedEntityId` and `typeId`, no location, so the 64-block filter cannot
+  apply to removals.
 - World time of day every 20 ticks.
+- Recorder markers (`note`): `recording_started`, `recording_stopped`, `event_limit_reached`.
 
 ## What is not recorded
 
 - Full world state (chunks, block states, inventory, health, weather).
-- Entities outside the loaded area or beyond 64 blocks.
+- Entities outside the loaded area or beyond 64 blocks (except removals, see above).
 - Blocks changed by anything except the recording player (explosions, pistons, mobs, commands).
 - Client-only things: particles, sounds, UI, hand item animation, first-person FOV.
 - The exact Minecraft version (the Script API does not expose it).
@@ -75,9 +79,42 @@ stay in memory only until you export them or leave the world.
 - Chat export is chunked at 200 characters per message (`RBR|` starts a trace line, `RBR+|`
   continues it). Short traces are easy to copy.
 
+## Tests
+
+Run all Node checks:
+
+```bash
+node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js
+node tools/replay-addon/test_trace.mjs
+node tools/replay-addon/test_main.mjs
+```
+
+- `test_trace.mjs` tests the pure trace format (`trace.js`): create, add, serialize,
+  `RBR|` / `RBR+|` chat chunks, join, parse, limits.
+- `test_main.mjs` runs the real `scripts/main.js` with a Node mock of `@minecraft/server`
+  1.17.0. An ESM loader hook maps the import to `test/mock_minecraft_server.mjs`. The mock
+  uses the official event shapes: `playerBreakBlock`, `playerPlaceBlock`, `entitySpawn`,
+  `entityRemove` (no location), `entityHurt`, `playerLeave`, `scriptEventReceive`,
+  `system.currentTick`, `runInterval`, `clearRun`, `world.getAllPlayers`,
+  `getDynamicProperty`, `setDynamicProperty`, `sendMessage` and `getTimeOfDay`.
+- The harness covers: full recorder lifecycle (start, movement and world-time samples,
+  block and entity events, far/other-player/player-entity filtering, stop, save, restore,
+  export, reconstruct, clear), start while recording, stop while idle, no players, owner
+  leaves, event limit, dynamic property save failure, corrupted saved trace (bad JSON,
+  missing chunk, absurd count, non-numeric count), missing or failing signals and APIs,
+  multiple players, malformed events, interval cancellation, restart, clear while active,
+  and multi-chunk save with stale chunk cleanup.
+- `test_main.mjs` needs Node 22.15 or newer for `module.registerHooks` (tested on Node
+  24.22.1).
+
+**This is not a device test.** The Node mock runs in Node, not Minecraft. It does not prove
+in-game behavior. Use `docs/replay/DEVICE_TEST_CHECKLIST.md` section C on a real device.
+
 ## Files
 
 - `rabbit_replay_bp/manifest.json` — pack manifest (UUIDs, module, script entry).
 - `rabbit_replay_bp/scripts/trace.js` — trace format logic, no Minecraft imports.
 - `rabbit_replay_bp/scripts/main.js` — Script API event listeners and commands.
 - `test_trace.mjs` — Node test of `trace.js`.
+- `test_main.mjs` — Node runtime test of the real `main.js` with the mock Script API.
+- `test/mock_minecraft_server.mjs` — mock `@minecraft/server` 1.17.0 for `test_main.mjs`.
