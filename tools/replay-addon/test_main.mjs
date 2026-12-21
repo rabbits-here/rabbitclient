@@ -825,6 +825,7 @@ test("paged export sends only the requested chunks and keeps joining exact", asy
   runCommandMessage("export", "1 2");
   const firstPage = traceChatLines();
   assert.deepEqual(firstPage, expectedChunks.slice(0, 2));
+  assert.ok(firstPage.every((line) => /^RBR\+?\|\d+\/\d+\|/.test(line)), "paged chunks carry seq/total numbers");
   assert.ok(!firstPage.includes("RBR|END"));
   assert.match(lastMessage(), /Export sent chunks 1-2 of \d+ \(\d+ RBR\| lines, \d+ RBR\+\| lines\)\. Run \/scriptevent rbr:export 3 \d+ for the rest\./);
 
@@ -836,6 +837,15 @@ test("paged export sends only the requested chunks and keeps joining exact", asy
   assert.match(lastMessage(), /followed by RBR\|END\)\./);
   assert.equal(Trace.joinExportLines(firstPage.concat(rest)), savedText);
   assert.deepEqual(Trace.parseTraceText(Trace.joinExportLines(firstPage.concat(rest))), Trace.parseTraceText(savedText));
+
+  // Missing page, duplicated page, out-of-order pages and damaged chunk data are handled.
+  assert.throws(() => Trace.joinExportLines(rest), /missing chunk\(s\): 1-2/);
+  assert.throws(() => Trace.joinExportLines(firstPage), /missing chunk\(s\): 3-\d+/);
+  assert.equal(Trace.joinExportLines(firstPage.concat(firstPage, rest)), savedText);
+  assert.equal(Trace.joinExportLines(rest.concat(firstPage)), savedText);
+  const damaged = firstPage.slice();
+  damaged[0] = damaged[0].replace(/\{.*$/, "{broken");
+  assert.throws(() => Trace.parseTraceText(Trace.joinExportLines(damaged.concat(rest))));
 
   // A single start value exports from that chunk to the end.
   const before = traceChatLines().length;

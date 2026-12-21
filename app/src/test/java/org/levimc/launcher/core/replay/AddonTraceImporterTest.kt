@@ -1,5 +1,6 @@
 package org.levimc.launcher.core.replay
 
+import com.google.gson.JsonParser
 import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -19,6 +20,25 @@ class AddonTraceImporterTest {
         """{"format":"RBRTRACE1","addonVersion":"1.0.0","moduleVersion":"1.17.0","minecraftVersion":"","world":"","player":"Steve","dimension":"minecraft:overworld","recordedAtMs":1766188800000,"tickRate":20,"sampleIntervalTicks":2}"""
 
     private fun trace(vararg events: String): String = (listOf(header) + events).joinToString("\n")
+
+    private fun numberedChat(source: String, chunkSize: Int): List<String> {
+        val data = ArrayList<Pair<Boolean, String>>()
+        for (line in source.split("\n")) {
+            if (line.isEmpty()) continue
+            var offset = 0
+            while (offset < line.length) {
+                val end = minOf(offset + chunkSize, line.length)
+                data.add(Pair(offset > 0, line.substring(offset, end)))
+                offset = end
+            }
+        }
+        val total = data.size
+        val lines = data.mapIndexed { index, item ->
+            (if (item.first) "RBR+|" else "RBR|") + "${index + 1}/$total|" + item.second
+        }.toMutableList()
+        lines.add("RBR|END")
+        return lines
+    }
 
     @Test
     fun convertsPlayerBlockAndEntityEventsToRbr() {
@@ -46,6 +66,8 @@ class AddonTraceImporterTest {
         assertEquals("minecraft:overworld", recording.summary.header.dimension)
         assertEquals(1766188800000L, recording.summary.header.recordedAtEpochMs)
         assertTrue(recording.summary.header.notes.contains("Partial data"))
+        assertTrue(recording.summary.header.notes.contains("add-on 1.0.0"))
+        assertTrue(recording.summary.header.notes.contains("@minecraft/server 1.17.0"))
         assertEquals("unknown (Bedrock Script API)", recording.summary.header.minecraftVersion)
         assertEquals(0, recording.summary.checkpointCount)
 
@@ -111,6 +133,10 @@ class AddonTraceImporterTest {
         assertEquals(0L, recording.events[0].timestampUs)
         assertEquals(500_000L, recording.events[1].timestampUs)
         assertEquals(500_000L, recording.events[2].timestampUs)
+        assertEquals(1, result.warnings.size)
+        assertTrue(result.warnings[0].contains("negative or out of order"))
+        // Event order is kept even when a tick goes backwards.
+        assertEquals("2.0", JsonParser.parseString(recording.events[2].payload).asJsonObject.get("x").asString)
     }
 
     @Test
@@ -182,7 +208,10 @@ class AddonTraceImporterTest {
         assertTrue(recording.events[1].payload.contains("\"previous\":\"Clear\""))
 
         val stillRecording = AddonTraceImporter.convert(
-            trace("""{"t":0,"k":"note","note":"recording_started"}"""),
+            trace(
+                """{"t":0,"k":"note","note":"recording_started"}""",
+                """{"t":2,"k":"player","x":0.0,"y":64.0,"z":0.0}"""
+            ),
             "active.rbrtrace", File(temp.root, "out")
         )
         assertEquals(true, stillRecording.activeAtEnd)
@@ -194,6 +223,109 @@ class AddonTraceImporterTest {
         )
         assertEquals(null, unknown.activeAtEnd)
         assertEquals(null, unknown.lastNote)
+    }
+
+    @Test
+    fun numberedChatExportDeduplicatesSortsAndRejectsMissingOrConflictingChunks() {
+        val text = trace(
+            """{"t":0,"k":"player","x":0.0,"y":64.0,"z":0.0,"yaw":0.0,"pitch":0.0}""",
+            """{"t":2,"k":"player","x":0.5,"y":64.0,"z":0.1,"yaw":2.0,"pitch":0.0}"""
+        )
+        val lines = numberedChat(text, 60)
+        val data = lines.dropLast(1)
+        assertTrue("expected several numbered chunks", data.size >= 4)
+        val noisy = lines.mapIndexed { index, line -> "2026-12-20 [Steve] $line" }
+        assertEquals(text, AddonTraceImporter.extractText(noisy.joinToString("\n")))
+
+        // Out-of-order pages and a final END marker placed before earlier pages still join.
+        val reversed = data.reversed().joinToString("\n") { "[Steve] $it" } + "\nRBR|END"
+        assertEquals(text, AddonTraceImporter.extractText(reversed))
+
+        // Exact duplicate chunks are ignored.
+        assertEquals(text, AddonTraceImporter.extractText((data + data + "RBR|END").joinToString("\n")))
+
+        // A missing chunk is an error with the missing number.
+        val missing = data.filterIndexed { index, _ -> index != 1 }
+        try {
+            AddonTraceImporter.extractText((missing + "RBR|END").joinToString("\n"))
+            fail("Expected missing chunk error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("missing chunk(s): 2"))
+        }
+
+        // A conflicting duplicate is an error.
+        val firstPayload = data[1].substringAfter('|').substringAfter('|')
+        val prefix = data[1].substringBefore(firstPayload)
+        val conflict = prefix + firstPayload.dropLast(1)
+        try {
+            AddonTraceImporter.extractText((data + conflict).joinToString("\n"))
+            fail("Expected duplicate conflict error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Duplicate chat chunk 2 has different data"))
+        }
+
+        // Mixed formats and orphan legacy continuations are rejected.
+        try {
+            AddonTraceImporter.extractText((data + "RBR|legacy").joinToString("\n"))
+            fail("Expected mixed format error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Mixed numbered and legacy chat export lines"))
+        }
+        try {
+            AddonTraceImporter.extractText("RBR+|orphan\nRBR|END")
+            fail("Expected orphan continuation error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("missing earlier chunks"))
+        }
+        try {
+            AddonTraceImporter.extractText("RBR|END")
+            fail("Expected no trace lines error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("no trace lines"))
+        }
+
+        // Complete chunk set with damaged JSON fails at header/event parsing, not silently.
+        val damaged = data.toMutableList()
+        damaged[0] = damaged[0].substringBefore('|').let { first ->
+            val second = damaged[0].substringAfter('|').substringBefore('|')
+            "$first|$second|{broken"
+        }
+        val damagedText = (damaged + "RBR|END").joinToString("\n")
+        try {
+            AddonTraceImporter.convert(damagedText, "damaged.rbrtrace", File(temp.root, "out"))
+            fail("Expected damaged header error")
+        } catch (error: IOException) {
+            val message = error.message.orEmpty()
+            assertTrue(message, message.contains("header") || message.contains("RBRTRACE1"))
+        }
+        val converted = AddonTraceImporter.convert(noisy.joinToString("\n"), "numbered.rbrtrace", File(temp.root, "out"))
+        assertEquals(2, converted.summary.eventCount)
+    }
+
+    @Test
+    fun contentSniffRecognizesTraceAndChatButNotBinary() {
+        assertTrue(AddonTraceImporter.looksLikeTraceContent(header))
+        assertTrue(AddonTraceImporter.looksLikeTraceContent("\uFEFF" + header))
+        assertTrue(AddonTraceImporter.looksLikeTraceContent("2026 [Steve] RBR|1/2|{}"))
+        assertTrue(AddonTraceImporter.looksLikeTraceContent("noise\nRBR+|cont"))
+        assertFalse(AddonTraceImporter.looksLikeTraceContent(""))
+        assertFalse(AddonTraceImporter.looksLikeTraceContent("just some notes"))
+        assertFalse(AddonTraceImporter.looksLikeTraceContent("RBR1binary"))
+        assertFalse(AddonTraceImporter.looksLikeTraceContent("{\"format\":\"OTHER\"}"))
+    }
+
+    @Test
+    fun damagedLineAfterStartNoteMakesEndStateUnknown() {
+        val text = trace(
+            """{"t":0,"k":"note","note":"recording_started"}""",
+            """{"t":2,"k":"player","x":0.0,"y":64.0,"z":0.0}""",
+            """{broken line"""
+        )
+        val result = AddonTraceImporter.convert(text, "damaged.rbrtrace", File(temp.root, "out"))
+        assertEquals(null, result.activeAtEnd)
+        assertEquals(null, result.lastNote)
+        assertEquals(1, result.warnings.size)
+        assertTrue(result.warnings[0].contains("1 trace lines were skipped"))
     }
 
     @Test

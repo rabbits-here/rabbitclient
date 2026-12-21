@@ -41,9 +41,9 @@ assert.equal(Trace.joinExportLines(longChat), longLine);
 const multi = "a".repeat(Trace.CHAT_CHUNK_SIZE) + "\n" + "b".repeat(Trace.CHAT_CHUNK_SIZE + 1);
 const multiLines = Trace.chatLines(multi);
 assert.deepEqual(multiLines, [
-  "RBR|" + "a".repeat(Trace.CHAT_CHUNK_SIZE),
-  "RBR|" + "b".repeat(Trace.CHAT_CHUNK_SIZE),
-  "RBR+|" + "b",
+  "RBR|1/3|" + "a".repeat(Trace.CHAT_CHUNK_SIZE),
+  "RBR|2/3|" + "b".repeat(Trace.CHAT_CHUNK_SIZE),
+  "RBR+|3/3|b",
   "RBR|END",
 ]);
 assert.equal(Trace.joinExportLines(multiLines), multi);
@@ -65,6 +65,61 @@ const wrapped = Trace.chatLines(text);
 assert.equal(wrapped[wrapped.length - 1], "RBR|END");
 assert.equal(wrapped.filter((line) => line.startsWith("RBR+|")).length > 0, true);
 assert.equal(Trace.joinExportLines(wrapped), text);
+
+// Numbered chunks: out-of-order pages, exact duplicates, missing chunks, conflicts and bad data.
+const numbered = Trace.chatLines(text);
+const dataOnly = numbered.slice(0, -1);
+assert.equal(Trace.joinExportLines(dataOnly.slice().reverse()), text, "out-of-order pages must sort");
+assert.equal(Trace.joinExportLines(dataOnly.concat(dataOnly)), text, "exact duplicate pages must be ignored");
+assert.throws(
+  () => Trace.joinExportLines(dataOnly.filter((_, index) => index !== 1)),
+  /missing chunk\(s\): 2/,
+  "a missing chunk must be reported",
+);
+assert.throws(
+  () => Trace.joinExportLines(dataOnly.filter((_, index) => index !== 1 && index !== 2)),
+  /missing chunk\(s\): 2-3/,
+  "a missing chunk range must be reported",
+);
+assert.throws(
+  () => Trace.joinExportLines(dataOnly.map((line, index) => {
+    if (index !== 1) return line;
+    const parts = line.split("|");
+    parts[parts.length - 1] += "X";
+    return parts.join("|");
+  }).concat([dataOnly[1]])),
+  /Duplicate chat chunk 2 has different data/,
+);
+const conflictChunk = dataOnly[1] + "X";
+assert.throws(
+  () => Trace.joinExportLines([...dataOnly, conflictChunk]),
+  /Duplicate chat chunk 2 has different data/,
+);
+const otherTotal = dataOnly[0].replace(
+  /^RBR\|1\/\d+\|/,
+  "RBR|1/" + (dataOnly.length + 1) + "|",
+);
+assert.throws(
+  () => Trace.joinExportLines([otherTotal, ...dataOnly.slice(1)]),
+  /different exports/,
+);
+
+// Corrupted JSON inside a complete set of chunks is rejected by parseTraceText.
+const corrupt = dataOnly.slice();
+corrupt[0] = corrupt[0].replace(/\|\{.*$/, "|{\"format\":");
+assert.throws(() => Trace.parseTraceText(Trace.joinExportLines(corrupt)));
+
+// Legacy unnumbered exports still join; an orphan continuation is rejected.
+const legacyMulti = [
+  "RBR|" + "a".repeat(Trace.CHAT_CHUNK_SIZE),
+  "RBR|" + "b".repeat(Trace.CHAT_CHUNK_SIZE),
+  "RBR+|b",
+  "RBR|END",
+];
+assert.equal(Trace.joinExportLines(legacyMulti), multi);
+assert.throws(() => Trace.joinExportLines(["RBR+|orphan", "RBR|END"]), /missing earlier chunks/);
+assert.throws(() => Trace.joinExportLines(["chat noise only"]), /no trace lines/);
+assert.throws(() => Trace.joinExportLines("RBR|END".split("\n")), /no trace lines/);
 
 // A trace with one line and a bad magic must fail.
 assert.throws(() => Trace.parseTraceText('{"format":"NOPE"}'), /RBRTRACE1/);

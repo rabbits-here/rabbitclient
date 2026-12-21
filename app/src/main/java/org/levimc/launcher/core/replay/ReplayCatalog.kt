@@ -3,8 +3,10 @@ package org.levimc.launcher.core.replay
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 /**
  * Result of importing one file into the library. A converted add-on trace carries its
@@ -43,18 +45,55 @@ class ReplayCatalog(context: Context) {
     @Synchronized
     @Throws(IOException::class)
     fun importReplayWithDetails(uri: Uri): ReplayImportOutcome {
-        val displayName = queryDisplayName(uri) ?: "imported-replay.${ReplayConstants.EXT_FLRREPLAY}"
-        val input = appContext.contentResolver.openInputStream(uri)
-            ?: throw IOException("Android could not open the selected replay")
-        if (AddonTraceImporter.isTraceName(displayName)) {
-            val text = input.use { readTraceText(it) }
-            val result = AddonTraceImporter.convert(text, displayName, library.directory())
-            val clip = ReplayClip(
-                result.file, result.file.length(), result.file.lastModified(), ReplayConstants.EXT_RBR
-            )
-            return ReplayImportOutcome(clip, result)
+        val displayName = queryDisplayName(uri)
+        val input = BufferedInputStream(
+            appContext.contentResolver.openInputStream(uri)
+                ?: throw IOException("Android could not open the selected replay")
+        )
+        try {
+            val extension = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+            val knownReplayExtension = ReplayConstants.isSupportedExtension(extension)
+            input.mark(SNIFF_BYTES + 1)
+            val prefix = readPrefix(input, SNIFF_BYTES)
+            input.reset()
+            val traceByName = AddonTraceImporter.isTraceName(displayName)
+            val traceBySniff = !traceByName && (!knownReplayExtension || displayName.isNullOrBlank()) &&
+                AddonTraceImporter.looksLikeTraceContent(prefix)
+            if (traceByName || traceBySniff) {
+                val text = input.use { readTraceText(it) }
+                val traceName = displayName?.takeIf { it.isNotBlank() }
+                    ?: "imported-trace.${AddonTraceImporter.EXT_TRACE}"
+                val result = AddonTraceImporter.convert(text, traceName, library.directory())
+                val clip = ReplayClip(
+                    result.file, result.file.length(), result.file.lastModified(), ReplayConstants.EXT_RBR
+                )
+                return ReplayImportOutcome(clip, result)
+            }
+            if (displayName.isNullOrBlank()) {
+                throw IOException("The selected file has no name and is not an add-on trace")
+            }
+            if (!knownReplayExtension) {
+                throw IOException("Unsupported replay file. Select .flrreplay, .rbr or .rbrtrace")
+            }
+            return ReplayImportOutcome(library.importStream(displayName, input), null)
+        } catch (error: Exception) {
+            try {
+                input.close()
+            } catch (_: IOException) {
+            }
+            throw error
         }
-        return ReplayImportOutcome(library.importStream(displayName, input), null)
+    }
+
+    private fun readPrefix(input: InputStream, limit: Int): String {
+        val bytes = ByteArray(limit)
+        var total = 0
+        while (total < limit) {
+            val count = input.read(bytes, total, limit - total)
+            if (count < 0) break
+            total += count
+        }
+        return String(bytes, 0, total, Charsets.UTF_8)
     }
 
     /**
@@ -92,6 +131,10 @@ class ReplayCatalog(context: Context) {
     fun recoverIncomplete(): List<Pair<File, ReplayRecoveryResult>> = library.recoverIncomplete()
 
     fun directory(): File = library.directory()
+
+    private companion object {
+        const val SNIFF_BYTES = 4096
+    }
 
     private fun queryDisplayName(uri: Uri): String? {
         appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)

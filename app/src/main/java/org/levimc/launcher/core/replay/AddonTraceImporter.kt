@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.util.TreeMap
 
 class AddonTraceException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
@@ -30,6 +31,10 @@ object AddonTraceImporter {
     const val MAX_TRACE_CHARS = 4 * 1024 * 1024
     private const val DEFAULT_TICK_RATE = 20
     private const val MAX_TICKS = 1_000_000_000L
+    private const val MAX_CHAT_CHUNKS = 100_000
+    private val CHAT_SEQ_PATTERN = Regex("""^(\d+)/(\d+)\|""")
+
+    private data class ChatChunk(val start: Boolean, val chunk: String)
 
     private val GSON = GsonBuilder().disableHtmlEscaping().create()
 
@@ -46,33 +51,141 @@ object AddonTraceImporter {
     fun isTraceName(name: String?): Boolean =
         name != null && name.endsWith("." + EXT_TRACE, ignoreCase = true)
 
+    /** Checks whether bytes/text at the start of a selected file look like an add-on trace. */
+    @JvmStatic
+    fun looksLikeTraceContent(prefix: String): Boolean {
+        val text = prefix.removePrefix("\uFEFF").trimStart()
+        if (text.isEmpty()) return false
+        if (text.contains(CHAT_PREFIX) || text.contains(CHAT_CONT_PREFIX)) return true
+        return text.startsWith("{") && text.contains("\"format\"") && text.contains(MAGIC)
+    }
+
     /**
      * Returns the trace text. If [raw] contains chat export chunks (`RBR|` starts a trace line,
-     * `RBR+|` continues a long line), it joins them until `RBR|END`. Text that already starts
-     * with `{` is used as is.
+     * `RBR+|` continues a long line), it joins them. Numbered chunks (`RBR|1/57|...`) are
+     * collected by number so exact duplicates are ignored, out-of-order pages are sorted,
+     * missing chunks fail with a clear error, and conflicting duplicates fail. Legacy
+     * unnumbered chunks are still accepted. Text that already starts with `{` is used as is.
      */
     @JvmStatic
     fun extractText(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.startsWith("{")) return trimmed
         if (!raw.contains(CHAT_PREFIX) && !raw.contains(CHAT_CONT_PREFIX)) return trimmed
-        val builder = StringBuilder()
+        val chunks = TreeMap<Int, ChatChunk>()
+        var total = -1
+        var sawSequenced = false
+        var sawLegacy = false
+        val legacy = StringBuilder()
+        var legacyLineStarted = false
         for (line in raw.lineSequence()) {
             val text = line.trim()
             val contIndex = text.indexOf(CHAT_CONT_PREFIX)
+            val start: Boolean
+            val payload: String
             if (contIndex >= 0) {
-                builder.append(text.substring(contIndex + CHAT_CONT_PREFIX.length))
+                start = false
+                payload = text.substring(contIndex + CHAT_CONT_PREFIX.length)
+            } else {
+                val index = text.indexOf(CHAT_PREFIX)
+                if (index < 0) continue
+                start = true
+                payload = text.substring(index + CHAT_PREFIX.length)
+            }
+            if (payload == "END") {
+                // Legacy exports stop at END. Numbered pages can be copied in any order, so a
+                // final page's END marker must not hide an earlier page pasted after it.
+                if (sawLegacy && !sawSequenced) break
                 continue
             }
-            val index = text.indexOf(CHAT_PREFIX)
-            if (index < 0) continue
-            val chunk = text.substring(index + CHAT_PREFIX.length)
-            if (chunk == "END") break
-            if (builder.isNotEmpty()) builder.append('\n')
-            builder.append(chunk)
+            val match = CHAT_SEQ_PATTERN.find(payload)?.takeIf { it.range.first == 0 }
+            if (match != null) {
+                val seq: Int
+                val count: Int
+                try {
+                    seq = match.groupValues[1].toInt()
+                    count = match.groupValues[2].toInt()
+                } catch (error: NumberFormatException) {
+                    throw AddonTraceException("Invalid chat chunk number in export line", error)
+                }
+                if (seq < 1 || count < 1 || seq > count || count > MAX_CHAT_CHUNKS) {
+                    throw AddonTraceException("Invalid chat chunk number in export line")
+                }
+                if (sawLegacy) throw AddonTraceException("Mixed numbered and legacy chat export lines")
+                sawSequenced = true
+                if (total < 0) total = count else if (total != count) {
+                    throw AddonTraceException("Chat lines come from different exports")
+                }
+                val chunk = payload.substring(match.value.length)
+                val previous = chunks[seq]
+                if (previous != null) {
+                    if (previous.start == start && previous.chunk == chunk) continue
+                    throw AddonTraceException("Duplicate chat chunk $seq has different data")
+                }
+                chunks[seq] = ChatChunk(start, chunk)
+                continue
+            }
+            if (sawSequenced) throw AddonTraceException("Mixed numbered and legacy chat export lines")
+            sawLegacy = true
+            if (!start) {
+                if (!legacyLineStarted) {
+                    throw AddonTraceException(
+                        "Chat export is missing earlier chunks (continuation before first RBR| line)"
+                    )
+                }
+                legacy.append(payload)
+            } else {
+                if (legacy.isNotEmpty()) legacy.append('\n')
+                legacy.append(payload)
+                legacyLineStarted = true
+            }
         }
-        val joined = builder.toString().trim()
-        return if (joined.isEmpty()) trimmed else joined
+        if (sawSequenced) {
+            if (total <= 0) throw AddonTraceException("Chat export has no trace chunks")
+            val missing = ArrayList<Int>()
+            for (seq in 1..total) if (!chunks.containsKey(seq)) missing.add(seq)
+            if (missing.isNotEmpty()) {
+                throw AddonTraceException("Chat export is missing chunk(s): ${formatMissingChunks(missing)}")
+            }
+            val out = StringBuilder()
+            var lineStarted = false
+            for (seq in 1..total) {
+                val item = chunks.getValue(seq)
+                if (item.start) {
+                    if (out.isNotEmpty()) out.append('\n')
+                    out.append(item.chunk)
+                    lineStarted = true
+                } else {
+                    if (!lineStarted) {
+                        throw AddonTraceException(
+                            "Chat export is missing the start of a trace line (chunk $seq)"
+                        )
+                    }
+                    out.append(item.chunk)
+                }
+            }
+            return out.toString().trim()
+        }
+        if (!sawLegacy) throw AddonTraceException("Chat export has no trace lines")
+        return legacy.toString().trim()
+    }
+
+    private fun formatMissingChunks(missing: List<Int>): String {
+        val ranges = ArrayList<String>()
+        var start = missing[0]
+        var previous = start
+        for (index in 1 until missing.size) {
+            val value = missing[index]
+            if (value == previous + 1) {
+                previous = value
+                continue
+            }
+            ranges.add(if (start == previous) "$start" else "$start-$previous")
+            start = value
+            previous = value
+        }
+        ranges.add(if (start == previous) "$start" else "$start-$previous")
+        return ranges.joinToString(", ")
     }
 
     @JvmStatic
@@ -102,6 +215,12 @@ object AddonTraceImporter {
             warnings.add("Trace tick rate is $tickRate; timestamps use that tick rate")
         }
 
+        val addonVersion = header.string("addonVersion")
+        val moduleVersion = header.string("moduleVersion")
+        val sourceInfo = listOf(
+            addonVersion.takeIf { it.isNotBlank() }?.let { "add-on $it" },
+            moduleVersion.takeIf { it.isNotBlank() }?.let { "@minecraft/server $it" }
+        ).filterNotNull().joinToString(", ")
         val replayHeader = ReplayHeader(
             minecraftVersion = header.string("minecraftVersion").ifBlank { "unknown (Bedrock Script API)" },
             worldName = header.string("world"),
@@ -110,7 +229,7 @@ object AddonTraceImporter {
             recordedAtEpochMs = header.number("recordedAtMs")?.toLong() ?: 0L,
             notes = "Imported from a Bedrock Script API add-on trace. Partial data: sampled player " +
                 "pose and script events only; no camera control, no world snapshot, no full " +
-                "tick-accurate state."
+                "tick-accurate state." + if (sourceInfo.isEmpty()) "" else " Source: $sourceInfo."
         )
 
         if (!directory.exists() && !directory.mkdirs()) {
@@ -120,6 +239,7 @@ object AddonTraceImporter {
         val target = uniqueDestination(directory, base + "." + ReplayConstants.EXT_RBR)
 
         var skipped = 0
+        var clampedTicks = 0
         var lastTicks = 0L
         var lastTimestampUs = 0L
         var lastEventNote: String? = null
@@ -130,6 +250,7 @@ object AddonTraceImporter {
                         JsonParser.parseString(lines[index]).asJsonObject
                     } catch (_: Exception) {
                         skipped++
+                        lastEventNote = null
                         continue
                     }
                     val kind = event.string("k")
@@ -143,11 +264,14 @@ object AddonTraceImporter {
                         "note" -> ReplayEventType.RECORDER_NOTE
                         else -> {
                             skipped++
+                            lastEventNote = null
                             continue
                         }
                     }
-                    val ticks = (event.number("t")?.toLong() ?: lastTicks).coerceAtLeast(0L)
-                    lastTicks = ticks
+                    val rawTick = event.number("t")?.toLong()
+                    val ticks = (rawTick ?: lastTicks).coerceAtLeast(0L)
+                    if (rawTick != null && (rawTick < 0L || ticks < lastTicks)) clampedTicks++
+                    lastTicks = maxOf(lastTicks, ticks)
                     var timestampUs = if (ticks > MAX_TICKS) Long.MAX_VALUE / 2 else ticks * tickUs
                     if (timestampUs < lastTimestampUs) timestampUs = lastTimestampUs
                     lastTimestampUs = timestampUs
@@ -159,7 +283,11 @@ object AddonTraceImporter {
                     }
                     if (kind == "break" || kind == "place") payload.addProperty("action", kind)
                     writer.append(ReplayEvent(timestampUs, type, GSON.toJson(payload)))
-                    lastEventNote = if (kind == "note") event.string("note").ifBlank { null } else null
+                    // Keep the last valid recorder note across normal events. A trace with
+                    // recording_started and later player samples is still recording at export
+                    // time because it has no stop/limit note. A damaged/skipped line resets the
+                    // note above so the end state becomes unknown instead of a false claim.
+                    if (kind == "note") lastEventNote = event.string("note").ifBlank { null }
                 }
                 if (writer.eventsWritten == 0) {
                     writer.abort()
@@ -173,6 +301,9 @@ object AddonTraceImporter {
         }
         if (skipped > 0) {
             warnings.add("$skipped trace lines were skipped (unknown or damaged event kind)")
+        }
+        if (clampedTicks > 0) {
+            warnings.add("$clampedTicks event tick(s) were negative or out of order; timestamps were clamped to keep event order")
         }
         val activeAtEnd = when (lastEventNote) {
             "recording_started" -> true

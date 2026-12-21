@@ -24,7 +24,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 import androidx.core.content.res.ResourcesCompat;
 
 import com.google.android.material.button.MaterialButton;
@@ -45,6 +44,7 @@ import org.levimc.launcher.core.replay.ReplayConstants;
 import org.levimc.launcher.core.replay.ReplayFormat;
 import org.levimc.launcher.core.replay.ReplayFormatException;
 import org.levimc.launcher.core.replay.ReplayImportOutcome;
+import org.levimc.launcher.core.replay.ReplayPackSharing;
 import org.levimc.launcher.core.replay.ReplayProject;
 import org.levimc.launcher.core.replay.ReplayProjectEditor;
 import org.levimc.launcher.core.replay.ReplayProjectStore;
@@ -69,6 +69,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Rabbit Replay Studio: local replay library, honest engine status, and a real camera path
@@ -81,6 +83,8 @@ public final class ReplayStudioActivity extends BaseActivity {
     private static final float DEFAULT_FOV = 70.0f;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean packExportInFlight = new AtomicBoolean(false);
+    private volatile boolean destroyed;
     private ReplayCatalog catalog;
     private ReplayProjectStore projectStore;
     private ReplayRuntime runtime;
@@ -112,6 +116,7 @@ public final class ReplayStudioActivity extends BaseActivity {
     private TextView statusActiveValue;
     private TextView statusEventsValue;
     private TextView statusDurationValue;
+    private MaterialButton packButton;
 
     private LinearLayout editorSection;
     private TextView editorTitle;
@@ -164,8 +169,33 @@ public final class ReplayStudioActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         io.shutdownNow();
         super.onDestroy();
+    }
+
+    private void runIo(Runnable task) {
+        if (destroyed || io.isShutdown()) return;
+        try {
+            io.execute(task);
+        } catch (RejectedExecutionException ignored) {
+        }
+    }
+
+    private void postUi(Runnable action) {
+        if (destroyed || isFinishing() || isDestroyed()) return;
+        runOnUiThread(() -> {
+            if (destroyed || isFinishing() || isDestroyed()) return;
+            action.run();
+        });
+    }
+
+    private void finishPackExport() {
+        packExportInFlight.set(false);
+        if (packButton != null && !destroyed) {
+            packButton.setEnabled(true);
+            packButton.setAlpha(1f);
+        }
     }
 
     // ------------------------------------------------------------------ styling helpers
@@ -332,7 +362,7 @@ public final class ReplayStudioActivity extends BaseActivity {
         partialText.setLayoutParams(partialParams);
         card.addView(partialText);
 
-        MaterialButton packButton = actionButton(getString(R.string.replay_pack_button), Action.PRIMARY, v -> installOrExportPack());
+        packButton = actionButton(getString(R.string.replay_pack_button), Action.PRIMARY, v -> installOrExportPack());
         packButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 44, 14));
         card.addView(packButton);
 
@@ -422,29 +452,32 @@ public final class ReplayStudioActivity extends BaseActivity {
     }
 
     private void installOrExportPack() {
-        io.execute(() -> {
+        if (!packExportInFlight.compareAndSet(false, true)) return;
+        if (packButton != null) {
+            packButton.setEnabled(false);
+            packButton.setAlpha(0.55f);
+        }
+        runIo(() -> {
             try {
-                ReplayAddonInstaller.InstallResult result = ReplayAddonInstaller.installOrExport(this);
-                runOnUiThread(() -> {
+                ReplayAddonInstaller.InstallResult result =
+                        ReplayAddonInstaller.installOrExport(getApplicationContext());
+                postUi(() -> {
+                    finishPackExport();
                     toast(result.getMessage());
                     refreshRecorderPanel();
                     if (!result.getInstalled()) shareMcpack(result.getMcpack());
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> toast(getString(R.string.replay_pack_failed, message(error))));
+                postUi(() -> {
+                    finishPackExport();
+                    toast(getString(R.string.replay_pack_failed, message(error)));
+                });
             }
         });
     }
 
     private void shareMcpack(File file) {
-        try {
-            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
-            Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType("application/octet-stream");
-            send.putExtra(Intent.EXTRA_STREAM, uri);
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(send, getString(R.string.replay_pack_share_title)));
-        } catch (Exception error) {
+        if (!ReplayPackSharing.share(this, file)) {
             toast(getString(R.string.replay_pack_saved, file.getAbsolutePath()));
         }
     }
@@ -478,17 +511,17 @@ public final class ReplayStudioActivity extends BaseActivity {
     }
 
     private void importPastedTrace(String raw) {
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 AddonTraceImporter.Result result = catalog.importTraceText(raw, null);
                 recordTraceImport(result);
-                runOnUiThread(() -> {
+                postUi(() -> {
                     toast(importMessage(result));
                     refreshRecorderPanel();
                     refreshLibrary(true);
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> toast(getString(R.string.replay_import_failed, message(error))));
+                postUi(() -> toast(getString(R.string.replay_import_failed, message(error))));
             }
         });
     }
@@ -820,7 +853,7 @@ public final class ReplayStudioActivity extends BaseActivity {
     }
 
     private void importReplay(Uri uri) {
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 ReplayImportOutcome outcome = catalog.importReplayWithDetails(uri);
                 AddonTraceImporter.Result trace = outcome.getTrace();
@@ -828,20 +861,20 @@ public final class ReplayStudioActivity extends BaseActivity {
                 final String doneMessage = trace != null
                         ? importMessage(trace)
                         : getString(R.string.replay_import_done, outcome.getClip().getFile().getName());
-                runOnUiThread(() -> {
+                postUi(() -> {
                     toast(doneMessage);
                     refreshRecorderPanel();
                     refreshLibrary(true);
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> toast(getString(R.string.replay_import_failed, message(error))));
+                postUi(() -> toast(getString(R.string.replay_import_failed, message(error))));
             }
         });
     }
 
     private void refreshLibrary(boolean recoverFirst) {
         final int generation = ++refreshGeneration;
-        io.execute(() -> {
+        runIo(() -> {
             if (recoverFirst) {
                 try {
                     catalog.recoverIncomplete();
@@ -849,7 +882,7 @@ public final class ReplayStudioActivity extends BaseActivity {
                 }
             }
             List<ReplayClip> clips = catalog.list();
-            runOnUiThread(() -> {
+            postUi(() -> {
                 if (generation != refreshGeneration || isFinishing() || isDestroyed()) return;
                 renderLibrary(clips);
             });
@@ -938,9 +971,9 @@ public final class ReplayStudioActivity extends BaseActivity {
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.replay_delete_title))
                 .setMessage(getString(R.string.replay_delete_message, clip.getDisplayName()))
-                .setPositiveButton(getString(R.string.replay_delete), (dialog, which) -> io.execute(() -> {
+                .setPositiveButton(getString(R.string.replay_delete), (dialog, which) -> runIo(() -> {
                     boolean deleted = catalog.delete(clip);
-                    runOnUiThread(() -> {
+                    postUi(() -> {
                         toast(getString(deleted ? R.string.replay_delete_done : R.string.replay_delete_failed));
                         if (deleted && selectedClip != null && selectedClip.getFile().equals(clip.getFile())) closeEditor();
                         refreshLibrary(false);
@@ -951,7 +984,7 @@ public final class ReplayStudioActivity extends BaseActivity {
     }
 
     private void recoverIncomplete() {
-        io.execute(() -> {
+        runIo(() -> {
             StringBuilder message = new StringBuilder();
             try {
                 for (kotlin.Pair<File, ReplayRecoveryResult> result : catalog.recoverIncomplete()) {
@@ -973,7 +1006,7 @@ public final class ReplayStudioActivity extends BaseActivity {
             final String text = message.length() == 0
                     ? getString(R.string.replay_recover_none)
                     : message.toString().trim();
-            runOnUiThread(() -> {
+            postUi(() -> {
                 toast(text);
                 refreshLibrary(false);
             });
@@ -1001,11 +1034,11 @@ public final class ReplayStudioActivity extends BaseActivity {
             return;
         }
         editorNote.setText("…");
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 ReplaySummary summary = ReplayFormat.readSummary(clip.getFile());
                 ReplayProject project = loadProjectOrNew(clip, summary);
-                runOnUiThread(() -> {
+                postUi(() -> {
                     if (selectedClip == null || !selectedClip.getFile().equals(clip.getFile())) return;
                     selectedSummary = summary;
                     durationMs = Math.max(summary.getDurationMs(), project.getDurationMs());
@@ -1014,13 +1047,13 @@ public final class ReplayStudioActivity extends BaseActivity {
                     refreshEditorViews();
                 });
             } catch (ReplayFormatException error) {
-                runOnUiThread(() -> {
+                postUi(() -> {
                     if (selectedClip == null || !selectedClip.getFile().equals(clip.getFile())) return;
                     editorNote.setText(getString(R.string.replay_library_invalid, error.getMessage()));
                     refreshEditorViews();
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> {
+                postUi(() -> {
                     if (selectedClip == null || !selectedClip.getFile().equals(clip.getFile())) return;
                     editorNote.setText(getString(R.string.replay_library_invalid, message(error)));
                     refreshEditorViews();
@@ -1289,12 +1322,12 @@ public final class ReplayStudioActivity extends BaseActivity {
                 current.getSchemaVersion(), current.getTitle(), selectedClip.getFile().getName(),
                 current.getCreatedAtMs(), Math.max(durationMs, current.getDurationMs()),
                 current.getCameraKeyframes());
-        io.execute(() -> {
+        runIo(() -> {
             try {
                 File file = projectStore.save(project);
-                runOnUiThread(() -> toast(getString(R.string.replay_project_saved) + " (" + file.getName() + ")"));
+                postUi(() -> toast(getString(R.string.replay_project_saved) + " (" + file.getName() + ")"));
             } catch (Exception error) {
-                runOnUiThread(() -> toast(getString(R.string.replay_project_failed, message(error))));
+                postUi(() -> toast(getString(R.string.replay_project_failed, message(error))));
             }
         });
     }

@@ -3,6 +3,8 @@ package org.levimc.launcher.core.mods.inbuilt.overlay;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -10,10 +12,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.FileProvider;
-
 import org.levimc.launcher.R;
 import org.levimc.launcher.core.replay.ReplayAddonInstaller;
+import org.levimc.launcher.core.replay.ReplayPackSharing;
 import org.levimc.launcher.core.replay.ReplayCompatibility;
 import org.levimc.launcher.core.replay.ReplayCompatibilityResult;
 import org.levimc.launcher.core.replay.ReplayRecorderStatus;
@@ -24,6 +25,7 @@ import org.levimc.launcher.ui.activities.ReplayStudioActivity;
 import org.levimc.launcher.ui.widget.ReplayTimelineView;
 
 import java.io.File;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Flarial-style Replay section inside the Rabbit Client Mod Menu. It shows only real state:
@@ -32,6 +34,8 @@ import java.io.File;
  * data to the launcher. Every button calls real code.
  */
 final class ReplayMenuPanel {
+    private static final AtomicBoolean EXPORT_IN_FLIGHT = new AtomicBoolean(false);
+
     private ReplayMenuPanel() {
     }
 
@@ -118,7 +122,7 @@ final class ReplayMenuPanel {
         LinearLayout.LayoutParams packParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         packParams.topMargin = theme.dp(8);
-        pack.setOnClickListener(v -> exportPack(activity, onChanged));
+        pack.setOnClickListener(v -> exportPack(activity, pack, onChanged));
         actions.addView(pack, packParams);
         container.addView(actions);
     }
@@ -136,38 +140,35 @@ final class ReplayMenuPanel {
         }
     }
 
-    private static void exportPack(Activity activity, Runnable onChanged) {
+    private static void exportPack(Activity activity, TextView button, Runnable onChanged) {
+        if (!EXPORT_IN_FLIGHT.compareAndSet(false, true)) return;
+        button.setEnabled(false);
+        button.setAlpha(0.55f);
+        final Context appContext = activity.getApplicationContext();
+        final Activity host = activity;
         new Thread(() -> {
             String message;
             boolean share = false;
             File mcpack = null;
             try {
-                ReplayAddonInstaller.InstallResult result = ReplayAddonInstaller.installOrExport(activity);
+                ReplayAddonInstaller.InstallResult result = ReplayAddonInstaller.installOrExport(appContext);
                 message = result.getMessage();
                 share = !result.getInstalled();
                 mcpack = result.getMcpack();
             } catch (Exception error) {
-                message = activity.getString(R.string.replay_pack_failed,
+                message = appContext.getString(R.string.replay_pack_failed,
                         error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
             }
             final String text = message;
             final boolean openShare = share;
             final File file = mcpack;
-            activity.runOnUiThread(() -> {
-                Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+            new Handler(Looper.getMainLooper()).post(() -> {
+                EXPORT_IN_FLIGHT.set(false);
+                if (host.isFinishing() || host.isDestroyed()) return;
+                Toast.makeText(host, text, Toast.LENGTH_LONG).show();
                 if (onChanged != null) onChanged.run();
                 if (openShare && file != null) {
-                    try {
-                        android.net.Uri uri = FileProvider.getUriForFile(activity,
-                                activity.getPackageName() + ".fileprovider", file);
-                        Intent send = new Intent(Intent.ACTION_SEND);
-                        send.setType("application/octet-stream");
-                        send.putExtra(Intent.EXTRA_STREAM, uri);
-                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        activity.startActivity(Intent.createChooser(send,
-                                activity.getString(R.string.replay_pack_share_title)));
-                    } catch (Exception ignored) {
-                    }
+                    ReplayPackSharing.share(host, file);
                 }
             });
         }, "rabbit-replay-addon-export").start();

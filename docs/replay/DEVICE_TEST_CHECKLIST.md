@@ -1,12 +1,17 @@
 # Rabbit Replay — device test checklist
 
+For the exact Phase 3.4 Android test steps, screenshots and expected strings, use
+[`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md). This file is the shorter
+regression checklist.
+
 What the automated checks prove: `.rbr` write/read/checksum, damage and truncation rejection,
 partial recovery, recorder ordering and limits, player seeking/stepping/speed, library import
-rules, project editor, camera math, and unavailable-runtime behaviour. All of that runs on the
-JVM (unit tests) and compiles into the debug APK.
+rules, project editor, camera math, unavailable-runtime behaviour, numbered chat export
+joining, manifest/UUID checks and bundled-pack equality. All of that runs on the JVM (unit
+tests) and Node, and compiles into the debug APK.
 
 What they do **not** prove: any real in-game recording or playback, because no native
-ReplayCore hook exists in this build.
+ReplayCore hook exists in this build. No Phase 3.4 Android or Minecraft test has been run yet.
 
 ## A. Studio, library and editor (can be tested on this build)
 
@@ -24,8 +29,10 @@ ReplayCore hook exists in this build.
       `RabbitReplayRecorder.mcpack`; the result message shows which happened.
 - [ ] With Minecraft 1.21.60+ installed/selected, the version check says Supported. With an
       older version it says Not supported. With no selected version it says unknown.
-- [ ] Studio → "Import replay" accepts a `.rbrtrace` file and text files. Studio → "Paste chat
-      export" converts pasted `RBR|` / `RBR+|` lines into a `.rbr` in the library.
+- [ ] Studio → "Import replay" accepts a `.rbrtrace` file and text files. A `.txt` file whose
+      content starts with `RBR|` chat lines or an RBRTRACE1 header is imported as a trace. A
+      plain notes `.txt` is rejected as unsupported. Studio → "Paste chat export" converts
+      pasted `RBR|` / `RBR+|` lines into a `.rbr` in the library.
 - [ ] "Add-on install and export help" shows the install and export steps.
 - [ ] Engine card text also shows the verified preloader probe result. Inside the game process
       with hook rules loaded it should say "Verified preloader hooks are active: pause menu, HUD
@@ -35,7 +42,8 @@ ReplayCore hook exists in this build.
 - [ ] Import a `.flrreplay` file from Downloads: it appears in the library with the opaque note.
       "Open editor" shows the opaque-format message; no play controls appear.
 - [ ] Import the same file again: it is stored as `name (1).flrreplay`; the first file is intact.
-- [ ] Import a non-replay file (e.g. `.txt`): an "Unsupported replay file" message appears.
+- [ ] Import a non-replay file (e.g. a `.txt` with no `RBR|` lines): an "Unsupported replay
+      file" message appears.
 - [ ] Delete a replay: it leaves the list; files outside the library are unaffected.
 - [ ] Open a valid `.rbr`: duration, event count and checkpoint count show; the editor appears.
 - [ ] Import a damaged `.rbr` (truncate a copy): "This .rbr file is damaged: ..." is shown.
@@ -58,12 +66,13 @@ Minecraft test. The items below still need a real device.
       block, and let a mob spawn near you.
 - [ ] `/scriptevent rbr:status`: shows state, player, event count and size.
 - [ ] `/scriptevent rbr:stop`: chat shows the stopped message with event count.
-- [ ] `/scriptevent rbr:export`: chat shows `RBR|` and `RBR+|` lines ending with `RBR|END`.
-      The last message counts `RBR|` lines and `RBR+|` lines separately; `RBR|END` is not
-      counted as a chunk.
+- [ ] `/scriptevent rbr:export`: chat shows numbered `RBR|1/N|...` and `RBR+|2/N|...`
+      lines ending with `RBR|END`. The last message counts `RBR|` lines and `RBR+|` lines
+      separately; `RBR|END` is not counted as a chunk.
 - [ ] `/scriptevent rbr:export 1 2`: chat shows only chunks 1 and 2, no `RBR|END`, and a
       message with the next range. Running the suggested next range prints the rest and joins
-      to the saved trace.
+      to the saved trace. Missing chunks, exact duplicate pages, out-of-order pages and
+      damaged chunk data behave as listed in the Phase 3.4 guide (E11-E14).
 - [ ] Change the weather (e.g. `/weather rain`) while recording: the trace contains a
       `weather` event with the new and previous weather for that dimension.
 - [ ] Copy all `RBR|` and `RBR+|` lines into `test.rbrtrace`, then import it in Rabbit

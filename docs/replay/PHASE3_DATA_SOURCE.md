@@ -528,3 +528,124 @@ uses) and Microsoft Learn:
   14.1.
 - Phase 3.3 commit is the commit after `89587cc` on `feat/rabbit-replay-core` (not merged
   into `main`).
+
+## 15. Phase 3.4: device validation and integration audit
+
+Phase 3.4 starts from commit `c651139dd0337a283181b8b4c452244122db1db1` on
+`feat/rabbit-replay-core`. It audits the Phase 3.3 integration and adds tests for the bugs
+found. **No Android device or Minecraft runtime test was performed for Phase 3.4.** The
+automated checks run on the JVM and Node only; every on-device result is still unverified.
+
+### 15.1 Integration bugs found and fixed
+
+1. **Paged export had no chunk numbers.** A copied page set could lose a middle page and still
+   join into a cut trace, duplicate pages duplicated data, and pasted pages out of order
+   corrupted the join. Numbered chat chunks now use `RBR|<seq>/<total>|<text>` and
+   `RBR+|<seq>/<total>|<text>` with `RBR|END`. The add-on and the Kotlin importer both sort
+   pages, ignore exact duplicates, reject conflicting duplicates, reject mixed numbered and
+   legacy lines, and report missing chunk numbers (`missing chunk(s): ...`). Legacy unnumbered
+   exports still import. Tests: `test_trace.mjs`, `test_main.mjs`,
+   `AddonTraceImporterTest.numberedChatExportDeduplicatesSortsAndRejectsMissingOrConflictingChunks`.
+2. **Orphan continuation chunks were accepted.** A pasted `RBR+|...` line without its
+   starting `RBR|...` line used to be treated as a trace. It now fails with
+   `missing earlier chunks`. Tests: `test_trace.mjs`, Kotlin numbered chat test.
+3. **Damaged or skipped trace lines could wrongly report a finished/active trace.** The
+   importer reset the last recorder note on skipped/damaged lines, so the end state becomes
+   unknown instead of a false `ended cleanly` or `still recording`. It also keeps the last
+   valid note across normal events, so a trace with `recording_started` and player samples
+   still reports `still recording` at export time. Tests:
+   `AddonTraceImporterTest.damagedLineAfterStartNoteMakesEndStateUnknown` and
+   `convertsWeatherEventsAndReportsTraceEndState`.
+4. **Tick clamping was silent.** Out-of-order and negative trace ticks were clamped to keep
+   `.rbr` valid, but the import reported no warning. The importer now reports how many event
+   ticks were clamped. Test: `AddonTraceImporterTest.clampsOutOfOrderAndNegativeTicks`.
+5. **SAF import trusted only the filename extension.** A `.txt` or no-name provider trace was
+   rejected as an unsupported file. `ReplayCatalog` now reads a bounded prefix and sniffs
+   `RBR|` chat lines or the `RBRTRACE1` JSON header, imports it as an add-on trace, and still
+   rejects plain text notes. Test:
+   `AddonTraceImporterTest.contentSniffRecognizesTraceAndChatButNotBinary`.
+6. **Studio background callbacks could run after shutdown.** Async pack/import/library work
+   could post UI updates or submit to a shut-down executor after the activity was destroyed,
+   causing `RejectedExecutionException` or stale UI. Studio now tracks `destroyed`, uses
+   guarded `runIo` / `postUi`, drops stale callbacks, and guards the pack button against
+   double taps. The pack export uses the application context.
+7. **Mod Menu Replay export had no lifecycle or concurrency guard.** A double tap could start
+   two exports, and the async callback could touch an activity after it finished/destroyed.
+   `ReplayMenuPanel` now disables the button while exporting, uses the application context,
+   and posts the result through a main `Handler` only when the overlay activity is still alive.
+8. **Mod Menu Replay re-render reset scroll.** Re-tapping Replay rebuilt the panel and jumped
+   to the top. `ModMenuOverlay` now saves and restores the scroll position.
+9. **`.mcpack` sharing lacked URI permission grant.** The share/chooser code now uses
+   `ReplayPackSharing` with `ClipData`, `Intent.FLAG_GRANT_READ_URI_PERMISSION` and the FileProvider
+   URI, so receiving apps can read the exported pack.
+10. **Pack export and direct install were not atomic.** Export now writes a temp file and
+    atomically moves it into place. Direct install now writes a staging folder, moves the old
+    pack to a backup, swaps the staging folder in, and restores the backup on failure. The
+    backup is not deleted when a rollback fails.
+
+### 15.2 Manifest, UUID and API compatibility (verified offline)
+
+- `tools/replay-addon/test_pack.mjs` checks `format_version` 2, header/module UUID format and
+  uniqueness, data + script modules, script entry `scripts/main.js`, `@minecraft/server`
+  `1.17.0` dependency, `min_engine_version` `[1, 21, 60]`, trace version constants, and that
+  the three bundled asset files in `app/src/main/assets/replay/rabbit_replay_bp` are
+  byte-identical to the source pack.
+- Web verification: `@minecraft/server` 1.17.0 is the script API for Minecraft Bedrock
+  1.21.60; `WeatherChangeAfterEvent.dimension` is a string; a `.mcpack` must have
+  `manifest.json` at the ZIP root. The export code zips the three files at the root.
+- The Android manifest targets SDK 35, minimum SDK 28, and declares no broad storage
+  permission. The installer tries the two known `development_behavior_packs` locations only
+  when the directory exists and is writable, then falls back to the app-specific exported
+  `.mcpack` and the share chooser. This is the expected behavior under Android 11+ scoped
+  storage. None of this proves real device behavior; see the guide checkpoints B1-B4 and
+  D1-D10.
+
+### 15.3 Verified, unverified and blocked (Phase 3.4)
+
+Verified offline or by automated test:
+
+- Manifest, UUIDs, dependency, version and bundled asset equality.
+- Node add-on export/import logic with the Script API mock: numbered chunks, paged ranges,
+  missing chunk errors, duplicates, out-of-order pages, damaged JSON, legacy traces.
+- JVM importer, catalog content sniffing, trace tick clamping, end-state metadata and
+  existing replay library/editor/recovery tests.
+- APK compiles and packages with the Phase 3.4 changes.
+
+Unverified (needs the manual Android guide):
+
+- Real Minecraft behavior-pack import and script execution on 1.21.60+.
+- Chat copy/join and real `/scriptevent` behavior inside Minecraft.
+- Real Android scoped-storage behavior, FileProvider share grants, chooser targets, direct
+  install on writable folders, SAF picker behavior with `.txt`, no-name and large files.
+- Mod Menu touch, scrolling, compact mode, rotation, background/foreground and double-tap
+  lifecycle behavior; Studio back/destroy lifecycle.
+- Existing Flarial modules, HUD editor, Customize and Minecraft launch on a device.
+
+Blocked:
+
+- Native in-game recording, playback, camera control and `.flrreplay` playback. No native
+  ReplayCore hook exists; Studio record/play controls stay disabled and nothing fakes them.
+- The preloader submodule stays locally modified with the documented patch and is not staged
+  or committed.
+
+### 15.4 Phase 3.4 test and build results
+
+- Node syntax: `node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js` and
+  `trace.js` passed.
+- Node trace tests: `node tools/replay-addon/test_trace.mjs` passed
+  (`trace.js tests passed: 4 events, 6 chat chunks`).
+- Node runtime tests: `node tools/replay-addon/test_main.mjs` passed — **19 tests, 0 failed**
+  (Node 24.22.1; paged export test now also checks numbered chunks, missing/duplicate pages,
+  out-of-order pages and damaged JSON).
+- Node pack tests: `node tools/replay-addon/test_pack.mjs` passed — **3 files**.
+- Asset comparison: `cmp` for `manifest.json`, `scripts/main.js` and `scripts/trace.js`
+  matched the source pack copies. No duplicate `trace.js` is stored at the pack root, and
+  the bundled copy is the only asset copy.
+- Gradle: `./gradlew testDebugUnitTest assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug`
+  — **BUILD SUCCESSFUL** (149 tasks, 4m 30s).
+- Unit tests: **317 tests, 0 failures, 0 errors, 0 skipped** (43 result files; +3
+  `AddonTraceImporterTest` tests).
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (31,749,411 bytes).
+- Manual device guide: [`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md).
+- Phase 3.4 commit is the commit after `c651139` on `feat/rabbit-replay-core` (not merged
+  into `main`). The preloader submodule remains unstaged.

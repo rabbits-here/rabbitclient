@@ -4,6 +4,9 @@ import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -53,16 +56,18 @@ object ReplayAddonInstaller {
                     zip.closeEntry()
                 }
             }
-            if (target.exists() && !target.delete()) {
-                throw IOException("Could not replace the old behavior pack")
-            }
-            if (!temp.renameTo(target)) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
+            try {
+                Files.move(
+                    temp.toPath(), target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
         } catch (error: IOException) {
-            temp.delete()
             throw error
+        } finally {
+            temp.delete()
         }
         return target
     }
@@ -74,30 +79,49 @@ object ReplayAddonInstaller {
             File("/storage/emulated/0/Android/data/com.mojang.minecraftpe/files/games/com.mojang/development_behavior_packs"),
             File("/storage/emulated/0/games/com.mojang/development_behavior_packs")
         )
+        ReplayRecorderStatusStore.recordPackExport(context, mcpack.absolutePath)
         for (root in roots) {
+            val staging = File(root, ".$PACK_FOLDER.tmp-${System.nanoTime()}")
+            val backup = File(root, ".$PACK_FOLDER.old-${System.nanoTime()}")
+            val destination = File(root, PACK_FOLDER)
+            var movedOld = false
+            var installed = false
             try {
                 if (!root.isDirectory || !root.canWrite()) continue
-                val destination = File(root, PACK_FOLDER)
-                if (!destination.exists() && !destination.mkdirs()) continue
+                if (!staging.mkdirs()) continue
                 for (relative in PACK_FILES) {
                     val bytes = context.assets.open("$ASSET_ROOT/$relative").use { it.readBytes() }
-                    val output = File(destination, relative)
-                    output.parentFile?.mkdirs()
+                    val output = File(staging, relative)
+                    if (output.parentFile?.mkdirs() == false) throw IOException("Could not create pack folder")
                     output.writeBytes(bytes)
                 }
+                if (destination.exists()) {
+                    if (!destination.renameTo(backup)) throw IOException("Could not replace the old pack")
+                    movedOld = true
+                }
+                if (!staging.renameTo(destination)) {
+                    throw IOException("Could not install the staged pack")
+                }
+                installed = true
+                if (movedOld && backup.exists()) backup.deleteRecursively()
                 val path = destination.absolutePath
-                ReplayRecorderStatusStore.recordPackExport(context, path)
                 return InstallResult(
                     installed = true,
                     directory = path,
                     mcpack = mcpack,
                     message = "Behavior pack installed to $path. Enable it for the world and turn cheats on."
                 )
-            } catch (_: Throwable) {
-                // Try the next known folder; export is always available.
+            } catch (_: Exception) {
+                // Restore the previous pack before trying the next known folder.
+                if (movedOld && !destination.exists()) backup.renameTo(destination)
+            } finally {
+                if (staging.exists()) staging.deleteRecursively()
+                // Never delete the only copy of the old pack when a rollback failed.
+                if (backup.exists() && (installed || !movedOld || destination.exists())) {
+                    backup.deleteRecursively()
+                }
             }
         }
-        ReplayRecorderStatusStore.recordPackExport(context, mcpack.absolutePath)
         return InstallResult(
             installed = false,
             directory = null,

@@ -862,7 +862,15 @@ public class ModMenuOverlay {
 
     private void renderReplayPanel() {
         if (overlayView == null || replayContent == null || theme == null || menuContext == null) return;
+        int position = replayContainer == null ? 0 : replayContainer.getScrollY();
         ReplayMenuPanel.render(activity, menuContext, theme, replayContent, this::renderReplayPanel);
+        if (replayContainer != null) {
+            replayContainer.post(() -> {
+                if (overlayView != null && replayContainer != null && activeSection == MenuSection.REPLAY) {
+                    replayContainer.scrollTo(0, position);
+                }
+            });
+        }
     }
 
     private void setupHudEditorDragHandle(View handle, View tools) {

@@ -13,7 +13,9 @@ Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has thre
 Read [FEASIBILITY.md](FEASIBILITY.md) for the verified repository findings behind that limit.
 Read [PHASE2_HOOKS.md](PHASE2_HOOKS.md) for the Phase 2 hook investigation, which hooks exist
 and which are missing. Read [PHASE3_DATA_SOURCE.md](PHASE3_DATA_SOURCE.md) for the Phase 3
-data source research, the add-on recorder prototype and the `.rbrtrace` importer.
+data source research, the add-on recorder prototype and the `.rbrtrace` importer; its section
+15 records the Phase 3.4 audit. For the exact manual Android test plan, use
+[`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md).
 
 ## Setup
 
@@ -51,9 +53,11 @@ Where to find it in the app:
 | Verified preloader state (menu/HUD hooks) | Implemented | Real probe of existing hooks; used for status text only. Local submodule patch is byte-identical to `docs/replay/patches/preloader-hook-state.patch` |
 | Mod Menu Replay section (Flarial-style UI) | Implemented | Real sidebar section in the mod menu with the recorder status panel and pack export action; preserves all existing sections |
 | In-game Replay status panel | Implemented | Script API recorder, active recording (honest no-live-link state), last imported event count and duration, partial-data warning, version check |
-| Behavior-pack install / export | Implemented | Bundled pack assets; writes `RabbitReplayRecorder.mcpack` and tries direct install into `development_behavior_packs` when writable |
-| Paste chat export import | Implemented | Studio can convert pasted `RBR|` / `RBR+|` chat lines without saving a file first |
-| Paged chat export | Implemented | `/scriptevent rbr:export [start] [end]` sends 1-based chunk ranges; full export stays unchanged |
+| Behavior-pack install / export | Implemented | Bundled pack assets; writes `RabbitReplayRecorder.mcpack` atomically, tries staged direct install into `development_behavior_packs` when writable, and shares with a FileProvider URI grant |
+| Paste chat export import | Implemented | Studio can convert pasted numbered or legacy `RBR|` / `RBR+|` chat lines without saving a file first; missing chunks, conflicting duplicates and damaged data are reported |
+| Paged chat export | Implemented | `/scriptevent rbr:export [start] [end]` sends 1-based chunk ranges with `<seq>/<total>` numbers; full export stays unchanged; out-of-order pages and exact duplicate pages are handled on import |
+| Trace content sniffing / SAF import | Implemented | A selected `.txt` file whose content looks like `RBR|` chat or an RBRTRACE1 header is imported as an add-on trace even when the provider gives no useful extension |
+| Phase 3.4 manual device guide | Documented | [`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md); not yet run on a device |
 | Bedrock version compatibility check | Implemented | Studio and Mod Menu check the selected version against 1.21.60 (`@minecraft/server` 1.17.0) |
 | Additional add-on data (weather, world day) | Implemented | Stable `weatherChange` event and `world.getDay()` guarded when present; still partial data |
 | In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified hook for player, entity, block, camera or tick data |

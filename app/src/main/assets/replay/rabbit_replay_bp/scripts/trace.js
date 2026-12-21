@@ -79,19 +79,57 @@ export function splitChunks(text, size) {
   return chunks;
 }
 
+export const CHAT_SEQ_PATTERN = /^(\d+)\/(\d+)\|/;
+export const MAX_CHAT_CHUNKS = 100000;
+
+function parseChatLine(raw) {
+  const text = String(raw).trim();
+  const contIndex = text.indexOf(CHAT_CONT_PREFIX);
+  if (contIndex >= 0) {
+    return { start: false, payload: text.slice(contIndex + CHAT_CONT_PREFIX.length) };
+  }
+  const index = text.indexOf(CHAT_PREFIX);
+  if (index < 0) return null;
+  return { start: true, payload: text.slice(index + CHAT_PREFIX.length) };
+}
+
+function formatMissingChunks(missing) {
+  const ranges = [];
+  let start = missing[0];
+  let previous = start;
+  for (let i = 1; i < missing.length; i++) {
+    const value = missing[i];
+    if (value === previous + 1) {
+      previous = value;
+      continue;
+    }
+    ranges.push(start === previous ? String(start) : start + "-" + previous);
+    start = value;
+    previous = value;
+  }
+  ranges.push(start === previous ? String(start) : start + "-" + previous);
+  return ranges.join(", ");
+}
+
 /**
  * Builds chat lines for `/scriptevent rbr:export`. No chat line contains a newline.
  * "RBR|" starts a trace line, "RBR+|" continues a long trace line, and "RBR|END" ends it.
+ * Every data chunk carries its 1-based chunk number and the total chunk count:
+ * `RBR|<seq>/<total>|<chunk>` or `RBR+|<seq>/<total>|<chunk>`. This lets the importer
+ * find missing chunks, duplicated pages and out-of-order copy-paste.
  */
 export function chatLines(text) {
-  const lines = [];
+  const data = [];
   for (const sourceLine of String(text || "").split(/\r?\n/)) {
     if (sourceLine.length === 0) continue;
     const chunks = splitChunks(sourceLine, CHAT_CHUNK_SIZE);
     for (let i = 0; i < chunks.length; i++) {
-      lines.push((i === 0 ? CHAT_PREFIX : CHAT_CONT_PREFIX) + chunks[i]);
+      data.push({ start: i === 0, chunk: chunks[i] });
     }
   }
+  const total = data.length;
+  const lines = data.map((item, index) =>
+    (item.start ? CHAT_PREFIX : CHAT_CONT_PREFIX) + (index + 1) + "/" + total + "|" + item.chunk);
   lines.push(CHAT_PREFIX + "END");
   return lines;
 }
@@ -99,24 +137,89 @@ export function chatLines(text) {
 /**
  * Rebuilds the trace text from copied chat lines. Accepts extra text before a chunk prefix
  * (for example a chat timestamp). Stops at "RBR|END".
+ *
+ * Numbered chunks are collected by number, so exact duplicates are ignored, out-of-order
+ * pages are sorted, missing chunks throw a clear error, and conflicting duplicates throw.
+ * Legacy unnumbered `RBR|` / `RBR+|` exports are still accepted.
  */
 export function joinExportLines(lines) {
-  let out = "";
+  const sequenced = new Map();
+  let total = null;
+  let sawSequenced = false;
+  let sawLegacy = false;
+  let legacyOut = "";
+  let legacyLineStarted = false;
   for (const raw of lines || []) {
-    const text = String(raw).trim();
-    const contIndex = text.indexOf(CHAT_CONT_PREFIX);
-    if (contIndex >= 0) {
-      out += text.slice(contIndex + CHAT_CONT_PREFIX.length);
+    const parsed = parseChatLine(raw);
+    if (!parsed) continue;
+    if (parsed.payload === "END") {
+      // Legacy exports stop at END. Numbered pages can be copied in any order, so a final
+      // page's END marker must not hide an earlier page pasted after it.
+      if (sawLegacy && !sawSequenced) break;
       continue;
     }
-    const index = text.indexOf(CHAT_PREFIX);
-    if (index < 0) continue;
-    const chunk = text.slice(index + CHAT_PREFIX.length);
-    if (chunk === "END") break;
-    if (out.length > 0) out += "\n";
-    out += chunk;
+    const match = CHAT_SEQ_PATTERN.exec(parsed.payload);
+    if (match) {
+      if (sawLegacy) throw new Error("Mixed numbered and legacy chat export lines");
+      sawSequenced = true;
+      const seq = Number(match[1]);
+      const count = Number(match[2]);
+      if (!Number.isInteger(seq) || !Number.isInteger(count) || seq < 1 || count < 1 ||
+          seq > count || count > MAX_CHAT_CHUNKS) {
+        throw new Error("Invalid chat chunk number in export line");
+      }
+      if (total === null) total = count;
+      else if (total !== count) throw new Error("Chat lines come from different exports");
+      const chunk = parsed.payload.slice(match[0].length);
+      const previous = sequenced.get(seq);
+      if (previous) {
+        if (previous.start === parsed.start && previous.chunk === chunk) continue;
+        throw new Error("Duplicate chat chunk " + seq + " has different data");
+      }
+      sequenced.set(seq, { start: parsed.start, chunk: chunk });
+      continue;
+    }
+    if (sawSequenced) throw new Error("Mixed numbered and legacy chat export lines");
+    sawLegacy = true;
+    if (!parsed.start) {
+      if (!legacyLineStarted) {
+        throw new Error("Chat export is missing earlier chunks (continuation before first RBR| line)");
+      }
+      legacyOut += parsed.payload;
+    } else {
+      if (legacyOut.length > 0) legacyOut += "\n";
+      legacyOut += parsed.payload;
+      legacyLineStarted = true;
+    }
   }
-  return out.trim();
+  if (sawSequenced) {
+    if (!total) throw new Error("Chat export has no trace chunks");
+    const missing = [];
+    for (let seq = 1; seq <= total; seq++) {
+      if (!sequenced.has(seq)) missing.push(seq);
+    }
+    if (missing.length > 0) {
+      throw new Error("Chat export is missing chunk(s): " + formatMissingChunks(missing));
+    }
+    let out = "";
+    let lineStarted = false;
+    for (let seq = 1; seq <= total; seq++) {
+      const item = sequenced.get(seq);
+      if (item.start) {
+        if (out.length > 0) out += "\n";
+        out += item.chunk;
+        lineStarted = true;
+      } else {
+        if (!lineStarted) {
+          throw new Error("Chat export is missing the start of a trace line (chunk " + seq + ")");
+        }
+        out += item.chunk;
+      }
+    }
+    return out.trim();
+  }
+  if (!sawLegacy) throw new Error("Chat export has no trace lines");
+  return legacyOut.trim();
 }
 
 export function parseTraceText(text) {

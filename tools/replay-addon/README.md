@@ -44,19 +44,23 @@ In game chat (commands):
 | `/scriptevent rbr:start` | Start a trace for the first player in the world. |
 | `/scriptevent rbr:stop` | Stop and save the trace in the world's dynamic properties. |
 | `/scriptevent rbr:status` | Show state, player, event count and size. |
-| `/scriptevent rbr:export` | Print the trace to chat as `RBR|...` lines (`RBR+|...` continues a long line; `RBR|END` ends it). The summary reports the exact `RBR|` and `RBR+|` chunk counts. |
-| `/scriptevent rbr:export <start> [end]` | Print a 1-based chunk range for long traces (for example `rbr:export 1 20`). A range that does not reach the last chunk omits `RBR|END` and tells you the next range. |
+| `/scriptevent rbr:export` | Print the trace to chat as numbered `RBR|1/N|...` lines (`RBR+|2/N|...` continues a long line; `RBR|END` ends it). The summary reports the exact `RBR|` and `RBR+|` chunk counts. |
+| `/scriptevent rbr:export <start> [end]` | Print a 1-based chunk range for long traces (for example `rbr:export 1 20`). Every chunk still carries its number and the total (`1/N`, `2/N`, ...), so pages can be joined in any order. A range that does not reach the last chunk omits `RBR|END` and tells you the next range. |
 | `/scriptevent rbr:clear` | Delete the stored trace. |
 | `/scriptevent rbr:help` | List the commands. |
 
 Export steps:
 
 1. Run `/scriptevent rbr:export` (or page with `/scriptevent rbr:export 1 20` when chat is long).
-2. Copy every chat line that starts with `RBR|` or `RBR+|`, in order, into a text file. Keep
-   the last `RBR|END` line optional. Save it as `something.rbrtrace`.
-3. In Rabbit Replay Studio, tap **Import replay** and pick the `.rbrtrace` file, or tap
-   **Paste chat export** and paste the copied lines. Rabbit converts the trace into a `.rbr`
-   recording in the library.
+2. Copy every chat line that starts with `RBR|` or `RBR+|` into a text file. Keep the chunk
+   numbers (`1/N`, `2/N`, ...) unchanged. The last `RBR|END` line is optional. Save it as
+   `something.rbrtrace` (or `.txt`; Studio also checks the content).
+3. In Rabbit Replay Studio, tap **Import replay** and pick the file, or tap **Paste chat
+   export** and paste the copied lines. Rabbit converts the trace into a `.rbr` recording in
+   the library. Exact duplicate chunks are ignored, out-of-order pages are sorted, missing
+   chunks are reported by number (for example `missing chunk(s): 3-4`), and conflicting
+   duplicates or damaged JSON fail with a clear error. Old unnumbered `RBR|` / `RBR+|`
+   exports are still accepted.
 4. Open the `.rbr` in the editor. The timeline and camera path editor work as before.
 
 Saved data: `/scriptevent rbr:stop` stores the trace in world dynamic properties
@@ -95,8 +99,10 @@ stay in memory only until you export them or leave the world.
   10 samples per second with no other events.
 - Trace is a 20 Hz tick-sampled log, not every engine frame.
 - Chat export is chunked at 200 characters per message (`RBR|` starts a trace line, `RBR+|`
-  continues it, `RBR|END` ends the export). The export summary counts `RBR|` and `RBR+|`
-  chunks separately and does not count `RBR|END` as a chunk. Short traces are easy to copy.
+  continues it, `RBR|END` ends the export). Each chunk also carries `<seq>/<total>|` before
+  the 200-char text so missing or duplicate pages can be detected. The export summary counts
+  `RBR|` and `RBR+|` chunks separately and does not count `RBR|END` as a chunk. Short traces
+  are easy to copy.
 
 ## Tests
 
@@ -106,18 +112,26 @@ Run all Node checks:
 node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js
 node tools/replay-addon/test_trace.mjs
 node tools/replay-addon/test_main.mjs
+node tools/replay-addon/test_pack.mjs
 ```
 
+- `test_pack.mjs` checks the pack manifest (`format_version` 2, v4 UUIDs unique across header
+  and modules, data + script modules, script entry, `@minecraft/server` 1.17.0,
+  `min_engine_version` 1.21.60), `trace.js` version constants, and that the bundled copy in
+  `app/src/main/assets/replay/rabbit_replay_bp` is byte-identical to the source pack.
 - `test_trace.mjs` tests the pure trace format (`trace.js`): create, add, serialize,
-  `RBR|` / `RBR+|` chat chunks (including equal 200-char chunks, long-line continuation and
-  multi-line traces), join, parse, limits.
+  numbered `RBR|` / `RBR+|` chat chunks (including equal 200-char chunks, long-line
+  continuation and multi-line traces), out-of-order pages, exact duplicate dedupe, missing
+  chunk errors, conflicting duplicates, damaged JSON, legacy unnumbered exports and orphan
+  continuation rejection, join, parse, limits.
 - `test_main.mjs` runs the real `scripts/main.js` with a Node mock of `@minecraft/server`
   1.17.0. An ESM loader hook maps the import to `test/mock_minecraft_server.mjs`. The mock
   uses the official event shapes: `playerBreakBlock`, `playerPlaceBlock`, `entitySpawn`,
-  `entityRemove` (no location), `entityHurt`, `playerLeave`, `scriptEventReceive`,
-  `system.currentTick`, `runInterval`, `clearRun`, `world.getAllPlayers`,
-  `getEntities` (`EntityQueryOptions`: `location`, `maxDistance`, `excludeTypes`),
-  `getDynamicProperty`, `setDynamicProperty`, `sendMessage` and `getTimeOfDay`.
+  `entityRemove` (no location), `entityHurt`, `playerLeave`, `weatherChange`,
+  `scriptEventReceive`, `system.currentTick`, `runInterval`, `clearRun`,
+  `world.getAllPlayers`, `getEntities` (`EntityQueryOptions`: `location`, `maxDistance`,
+  `excludeTypes`), `getDynamicProperty`, `setDynamicProperty`, `sendMessage`,
+  `getTimeOfDay` and `getDay`.
 - The harness covers: full recorder lifecycle (start, movement and world-time samples,
   block and entity events, far/other-player/player-entity filtering, stop, save, restore,
   export, reconstruct, clear), start while recording, stop while idle, no players, owner
@@ -132,7 +146,7 @@ node tools/replay-addon/test_main.mjs
   24.22.1). At the time of writing, `test_main.mjs` has 19 runtime tests.
 
 **This is not a device test.** The Node mock runs in Node, not Minecraft. It does not prove
-in-game behavior. Use `docs/replay/DEVICE_TEST_CHECKLIST.md` section C on a real device.
+in-game behavior. Use `docs/replay/DEVICE_TEST_GUIDE_PHASE3_4.md` on a real device.
 
 ## Files
 
@@ -140,5 +154,6 @@ in-game behavior. Use `docs/replay/DEVICE_TEST_CHECKLIST.md` section C on a real
 - `rabbit_replay_bp/scripts/trace.js` — trace format logic, no Minecraft imports.
 - `rabbit_replay_bp/scripts/main.js` — Script API event listeners and commands.
 - `test_trace.mjs` — Node test of `trace.js`.
+- `test_pack.mjs` — Node test of the manifest, UUIDs, dependencies and asset copy.
 - `test_main.mjs` — Node runtime test of the real `main.js` with the mock Script API.
 - `test/mock_minecraft_server.mjs` — mock `@minecraft/server` 1.17.0 for `test_main.mjs`.
