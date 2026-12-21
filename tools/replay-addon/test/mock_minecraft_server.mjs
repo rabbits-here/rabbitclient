@@ -28,6 +28,7 @@ const MAX_DYNAMIC_STRING = 32767;
 
 const state = {
   players: [],
+  entities: [],
   messages: [],
   currentTick: 0,
   timeOfDay: 1000,
@@ -38,8 +39,42 @@ const state = {
   signalModes: new Map(),
   dynamicWriteFailure: null,
   failGetAllPlayers: false,
+  failGetEntities: false,
   failPlayerMethods: new Set(),
 };
+
+// Dimension.getEntities(options) with EntityQueryOptions from @minecraft/server 1.17.0:
+// location, maxDistance, excludeTypes (EntityFilter). Loaded entities and players only.
+function queryEntities(dimensionId, options = {}) {
+  const excluded = new Set(options.excludeTypes || []);
+  const candidates = state.entities.concat(state.players);
+  const result = [];
+  for (const entity of candidates) {
+    if (!entity || excluded.has(entity.typeId)) continue;
+    try {
+      if (!entity.dimension || entity.dimension.id !== dimensionId) continue;
+      if (options.location && options.maxDistance !== undefined) {
+        const dx = entity.location.x - options.location.x;
+        const dy = entity.location.y - options.location.y;
+        const dz = entity.location.z - options.location.z;
+        if (dx * dx + dy * dy + dz * dz > options.maxDistance * options.maxDistance) continue;
+      }
+      result.push(entity);
+    } catch (ignored) {
+    }
+  }
+  return result;
+}
+
+function createDimension(id) {
+  return {
+    id,
+    getEntities(options) {
+      if (state.failGetEntities) throw new Error("getEntities is not available in this test");
+      return queryEntities(id, options);
+    },
+  };
+}
 
 function createSignal(name) {
   const handlers = [];
@@ -166,7 +201,7 @@ export function createPlayer(options = {}) {
     name: options.name || "Steve",
     typeId: "minecraft:player",
     location: { x: location.x, y: location.y, z: location.z },
-    dimension: { id: options.dimension || "minecraft:overworld" },
+    dimension: createDimension(options.dimension || "minecraft:overworld"),
     selectedSlotIndex: options.selectedSlotIndex || 0,
     _rotation: { x: rotation.x, y: rotation.y },
     _velocity: { x: velocity.x, y: velocity.y, z: velocity.z },
@@ -187,7 +222,7 @@ export function createEntity(options = {}) {
     id: options.id || "entity-1",
     typeId: options.typeId || "minecraft:zombie",
     location: { x: location.x, y: location.y, z: location.z },
-    dimension: { id: options.dimension || "minecraft:overworld" },
+    dimension: createDimension(options.dimension || "minecraft:overworld"),
   };
 }
 
@@ -237,6 +272,7 @@ export function playerLeaveEvent(player) {
 export const mock = {
   reset(options = {}) {
     if (!options.keepPlayers) state.players = [];
+    if (!options.keepEntities) state.entities = [];
     if (!options.keepStorage) state.dynamicProperties.clear();
     state.messages = [];
     state.currentTick = options.currentTick || 0;
@@ -247,6 +283,7 @@ export const mock = {
     state.signalModes.clear();
     state.dynamicWriteFailure = null;
     state.failGetAllPlayers = false;
+    state.failGetEntities = false;
     state.failPlayerMethods.clear();
     world.getTimeOfDay = getTimeOfDay;
     rebuildSignals();
@@ -266,6 +303,22 @@ export const mock = {
 
   removePlayer(nameOrId) {
     state.players = state.players.filter((p) => p.name !== nameOrId && p.id !== nameOrId);
+  },
+
+  setEntities(entities) {
+    state.entities = entities.slice();
+  },
+
+  addEntity(entity) {
+    if (!state.entities.some((item) => item.id === entity.id)) state.entities.push(entity);
+  },
+
+  removeEntity(id) {
+    state.entities = state.entities.filter((entity) => entity.id !== id);
+  },
+
+  setGetEntitiesFailure(value) {
+    state.failGetEntities = value;
   },
 
   setTimeOfDay(value) {
@@ -299,6 +352,13 @@ export const mock = {
   },
 
   emitAfterEvent(name, event) {
+    // Keep the mock world state in step with lifecycle events, like the real game.
+    if (name === "entitySpawn" && event && event.entity) {
+      const entity = event.entity;
+      if (!state.entities.some((item) => item.id === entity.id)) state.entities.push(entity);
+    } else if (name === "entityRemove" && event && event.removedEntityId !== undefined) {
+      state.entities = state.entities.filter((entity) => entity.id !== event.removedEntityId);
+    }
     const target = SCRIPT_SIGNALS.has(name) ? systemAfterEvents : worldAfterEvents;
     const signal = target[name];
     if (!signal || !Array.isArray(signal._handlers)) return false;

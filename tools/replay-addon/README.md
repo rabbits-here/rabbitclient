@@ -33,7 +33,7 @@ In game chat (commands):
 | `/scriptevent rbr:start` | Start a trace for the first player in the world. |
 | `/scriptevent rbr:stop` | Stop and save the trace in the world's dynamic properties. |
 | `/scriptevent rbr:status` | Show state, player, event count and size. |
-| `/scriptevent rbr:export` | Print the trace to chat as `RBR|...` lines (`RBR+|...` continues a long line). |
+| `/scriptevent rbr:export` | Print the trace to chat as `RBR|...` lines (`RBR+|...` continues a long line; `RBR|END` ends it). The summary reports the exact `RBR|` and `RBR+|` chunk counts. |
 | `/scriptevent rbr:clear` | Delete the stored trace. |
 | `/scriptevent rbr:help` | List the commands. |
 
@@ -56,16 +56,18 @@ stay in memory only until you export them or leave the world.
   velocity, selected hotbar slot.
 - Block broken and block placed by the recording player (block id and block position).
 - Entity spawn and hurt within 64 blocks of the recording player.
-- Entity removals in the loaded world. `EntityRemoveAfterEvent` in `@minecraft/server`
-  1.17.0 has only `removedEntityId` and `typeId`, no location, so the 64-block filter cannot
-  apply to removals.
+- Entity removals of entities tracked within 64 blocks of the recording player.
+  `EntityRemoveAfterEvent` in `@minecraft/server` 1.17.0 has only `removedEntityId` and
+  `typeId`, no location. The recorder tracks nearby entity ids from spawn/hurt events and
+  from `Dimension.getEntities` snapshots at start and every 20 ticks. It skips removals of
+  untracked or out-of-range entities and never guesses a position.
 - World time of day every 20 ticks.
 - Recorder markers (`note`): `recording_started`, `recording_stopped`, `event_limit_reached`.
 
 ## What is not recorded
 
 - Full world state (chunks, block states, inventory, health, weather).
-- Entities outside the loaded area or beyond 64 blocks (except removals, see above).
+- Entities outside the loaded area or beyond 64 blocks, including their removals.
 - Blocks changed by anything except the recording player (explosions, pistons, mobs, commands).
 - Client-only things: particles, sounds, UI, hand item animation, first-person FOV.
 - The exact Minecraft version (the Script API does not expose it).
@@ -77,7 +79,8 @@ stay in memory only until you export them or leave the world.
   10 samples per second with no other events.
 - Trace is a 20 Hz tick-sampled log, not every engine frame.
 - Chat export is chunked at 200 characters per message (`RBR|` starts a trace line, `RBR+|`
-  continues it). Short traces are easy to copy.
+  continues it, `RBR|END` ends the export). The export summary counts `RBR|` and `RBR+|`
+  chunks separately and does not count `RBR|END` as a chunk. Short traces are easy to copy.
 
 ## Tests
 
@@ -90,12 +93,14 @@ node tools/replay-addon/test_main.mjs
 ```
 
 - `test_trace.mjs` tests the pure trace format (`trace.js`): create, add, serialize,
-  `RBR|` / `RBR+|` chat chunks, join, parse, limits.
+  `RBR|` / `RBR+|` chat chunks (including equal 200-char chunks, long-line continuation and
+  multi-line traces), join, parse, limits.
 - `test_main.mjs` runs the real `scripts/main.js` with a Node mock of `@minecraft/server`
   1.17.0. An ESM loader hook maps the import to `test/mock_minecraft_server.mjs`. The mock
   uses the official event shapes: `playerBreakBlock`, `playerPlaceBlock`, `entitySpawn`,
   `entityRemove` (no location), `entityHurt`, `playerLeave`, `scriptEventReceive`,
   `system.currentTick`, `runInterval`, `clearRun`, `world.getAllPlayers`,
+  `getEntities` (`EntityQueryOptions`: `location`, `maxDistance`, `excludeTypes`),
   `getDynamicProperty`, `setDynamicProperty`, `sendMessage` and `getTimeOfDay`.
 - The harness covers: full recorder lifecycle (start, movement and world-time samples,
   block and entity events, far/other-player/player-entity filtering, stop, save, restore,
@@ -103,9 +108,11 @@ node tools/replay-addon/test_main.mjs
   leaves, event limit, dynamic property save failure, corrupted saved trace (bad JSON,
   missing chunk, absurd count, non-numeric count), missing or failing signals and APIs,
   multiple players, malformed events, interval cancellation, restart, clear while active,
-  and multi-chunk save with stale chunk cleanup.
+  multi-chunk save with stale chunk cleanup, nearby entity id tracking for removals (start
+  scan, spawn/hurt tracking, out-of-range pruning, duplicate removal, failed scan) and exact
+  export chunk counts for `RBR|` and `RBR+|`.
 - `test_main.mjs` needs Node 22.15 or newer for `module.registerHooks` (tested on Node
-  24.22.1).
+  24.22.1). At the time of writing, `test_main.mjs` has 17 runtime tests.
 
 **This is not a device test.** The Node mock runs in Node, not Minecraft. It does not prove
 in-game behavior. Use `docs/replay/DEVICE_TEST_CHECKLIST.md` section C on a real device.

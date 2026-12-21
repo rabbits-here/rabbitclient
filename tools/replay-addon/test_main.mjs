@@ -221,9 +221,15 @@ test("recorder lifecycle: start, sample, events, stop, save, restore, export, cl
   assert.ok(chatLines.every((line) => line.indexOf("\n") < 0));
   assert.equal(chatLines[chatLines.length - 1], "RBR|END");
   assert.equal(Trace.joinExportLines(chatLines), savedText);
-  assert.match(lastMessage(), /Export sent: 19 events in \d+ chat lines\. Copy every line that starts with RBR\| or RBR\+\|/);
-  const messageLines = Number(/in (\d+) chat lines/.exec(lastMessage())[1]);
-  assert.equal(messageLines, chatLines.length - 1);
+  assert.match(lastMessage(), /Export sent: 19 events in \d+ chat chunks \(\d+ RBR\| lines, \d+ RBR\+\| lines, followed by RBR\|END\)\. Copy every line that starts with RBR\| or RBR\+\|/);
+  const chunkMatch = /in (\d+) chat chunks \((\d+) RBR\| lines, (\d+) RBR\+\| lines/.exec(lastMessage());
+  const messageChunks = Number(chunkMatch[1]);
+  const messageStarts = Number(chunkMatch[2]);
+  const messageConts = Number(chunkMatch[3]);
+  assert.equal(messageChunks, chatLines.length - 1, "END marker is not a chunk");
+  assert.equal(messageStarts + messageConts, messageChunks);
+  assert.equal(messageStarts, chatLines.filter((line) => line.startsWith("RBR|") && line !== "RBR|END").length);
+  assert.equal(messageConts, chatLines.filter((line) => line.startsWith("RBR+|")).length);
   assert.deepEqual(Trace.parseTraceText(Trace.joinExportLines(chatLines)), stored);
 
   // World reload: restore from dynamic properties with a fresh script instance.
@@ -667,6 +673,123 @@ test("persists a multi-chunk trace and removes stale chunks on the next save", a
   const second = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
   assert.equal(second.events.length, 4);
   assert.equal(second.events[2].block, "minecraft:dirt");
+});
+
+test("entity removals are recorded only for entities tracked within 64 blocks", async () => {
+  const alice = createPlayer({ name: "Alice", id: "a", location: { x: 0, y: 64, z: 0 } });
+  const nearOnStart = createEntity({
+    id: "e-start-near", typeId: "minecraft:cow", location: { x: 4, y: 64, z: 0 },
+  });
+  const farOnStart = createEntity({
+    id: "e-start-far", typeId: "minecraft:cow", location: { x: 200, y: 64, z: 0 },
+  });
+  await loadAddon({
+    players: [alice],
+    setup() {
+      mock.addEntity(nearOnStart);
+      mock.addEntity(farOnStart);
+    },
+  });
+  runCommand("start");
+
+  // Start scans nearby entities with Dimension.getEntities.
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(nearOnStart));
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(farOnStart));
+
+  // A near spawn is tracked, then pruned by the next 20-tick scan after it moves away.
+  const runner = createEntity({
+    id: "e-runner", typeId: "minecraft:zombie", location: { x: 2, y: 64, z: 0 },
+  });
+  mock.emitAfterEvent("entitySpawn", entitySpawnEvent(runner));
+  runner.location.x = 500;
+  mock.advance(20);
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(runner));
+
+  // An entity seen only through a near hurt event is also tracked.
+  const hurtOnly = createEntity({
+    id: "e-hurt-only", typeId: "minecraft:pig", location: { x: 1, y: 64, z: 1 },
+  });
+  mock.emitAfterEvent("entityHurt", entityHurtEvent(hurtOnly, 1, "playerAttack"));
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(hurtOnly));
+  // A second removal of the same id is ignored.
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(hurtOnly));
+
+  // Small events still count as nearby.
+  const spawnedNear = createEntity({
+    id: "e-spawn-near", typeId: "minecraft:sheep", location: { x: 3, y: 64, z: -3 },
+  });
+  mock.emitAfterEvent("entitySpawn", entitySpawnEvent(spawnedNear));
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(spawnedNear));
+
+  runCommand("stop");
+  const parsed = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
+  const removes = parsed.events.filter((event) => event.k === "entity_remove");
+  assert.deepEqual(removes.map((event) => event.id), ["e-start-near", "e-hurt-only", "e-spawn-near"]);
+  assert.ok(removes.every((event) => event.id !== "e-start-far" && event.id !== "e-runner"));
+  assert.deepEqual(removes[0], {
+    t: 0, k: "entity_remove", id: "e-start-near", type: "minecraft:cow", dim: "minecraft:overworld",
+  });
+});
+
+test("nearby getEntities scan failure does not stop tracking from events", async () => {
+  const alice = createPlayer({ name: "Alice", id: "a", location: { x: 0, y: 64, z: 0 } });
+  const near = createEntity({ id: "e-near", typeId: "minecraft:cow", location: { x: 2, y: 64, z: 0 } });
+  await loadAddon({
+    players: [alice],
+    setup() {
+      mock.addEntity(near);
+      mock.setGetEntitiesFailure(true);
+    },
+  });
+  runCommand("start");
+  mock.advance(20);
+  // Start and world scans failed, so the pre-existing entity is not tracked.
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(near));
+  // Spawn and hurt events still track nearby entities.
+  const spawned = createEntity({ id: "e-new", typeId: "minecraft:zombie", location: { x: 1, y: 64, z: 0 } });
+  mock.emitAfterEvent("entitySpawn", entitySpawnEvent(spawned));
+  mock.emitAfterEvent("entityRemove", entityRemoveEvent(spawned));
+  runCommand("stop");
+  const parsed = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
+  const removes = parsed.events.filter((event) => event.k === "entity_remove");
+  assert.deepEqual(removes.map((event) => event.id), ["e-new"]);
+  assert.equal(parsed.events.filter((event) => event.k === "world").length, 1);
+});
+
+test("export reports exact RBR| and RBR+| chunk counts", async () => {
+  const alice = createPlayer({ name: "Alice", id: "a" });
+  await loadAddon({ players: [alice] });
+  runCommand("start");
+  mock.emitAfterEvent("playerBreakBlock", breakBlockEvent(alice, "minecraft:stone", { x: 1, y: 63, z: 0 }));
+  runCommand("stop");
+  const savedText = storedText();
+  const expectedLines = Trace.chatLines(savedText);
+  assert.equal(expectedLines[expectedLines.length - 1], "RBR|END");
+  const expectedChunks = expectedLines.slice(0, -1);
+  const expectedStarts = expectedChunks.filter((line) => line.startsWith("RBR|"));
+  const expectedConts = expectedChunks.filter((line) => line.startsWith("RBR+|"));
+  assert.ok(expectedStarts.length > 0);
+  assert.ok(expectedConts.length > 0, "the header line is longer than one 200-char chunk");
+  assert.equal(expectedStarts.length + expectedConts.length, expectedChunks.length);
+
+  runCommand("export");
+  const exported = traceChatLines();
+  assert.deepEqual(exported, expectedLines);
+  const chunks = exported.filter((line) => line !== "RBR|END");
+  assert.deepEqual(chunks, expectedChunks);
+  assert.equal(chunks.filter((line) => line.startsWith("RBR|")).length, expectedStarts.length);
+  assert.equal(chunks.filter((line) => line.startsWith("RBR+|")).length, expectedConts.length);
+
+  const match = /Export sent: (\d+) events in (\d+) chat chunks \((\d+) RBR\| lines, (\d+) RBR\+\| lines, followed by RBR\|END\)/.exec(lastMessage());
+  assert.ok(match, "export summary must report chunk counts by prefix: " + lastMessage());
+  const parsed = Trace.parseTraceText(savedText);
+  assert.equal(Number(match[1]), parsed.events.length);
+  assert.equal(Number(match[2]), chunks.length);
+  assert.equal(Number(match[3]), expectedStarts.length);
+  assert.equal(Number(match[4]), expectedConts.length);
+  assert.equal(Number(match[2]), Number(match[3]) + Number(match[4]));
+  assert.notEqual(Number(match[2]), exported.length, "RBR|END is not counted as a chunk");
+  assert.equal(Trace.joinExportLines(exported), savedText);
 });
 
 // ------------------------------------------------------------------ runner

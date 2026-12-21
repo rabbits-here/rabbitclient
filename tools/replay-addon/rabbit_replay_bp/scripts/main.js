@@ -31,6 +31,10 @@ let ownerId = "";
 let sampleRun = null;
 let worldRun = null;
 let limitStopped = false;
+// Entity id -> typeId for entities seen within ENTITY_RADIUS of the owner.
+// EntityRemoveAfterEvent has no location in @minecraft/server 1.17.0, so removals are
+// filtered by this tracked id set instead of guessing a position.
+let nearbyEntityTypes = new Map();
 
 function tick() {
   const value = system.currentTick - startTick;
@@ -73,6 +77,46 @@ function nearOwner(location, player) {
     return distanceSq(location, player.location) <= ENTITY_RADIUS_SQ;
   } catch (ignored) {
     return false;
+  }
+}
+
+function rememberNearby(entity, player) {
+  try {
+    if (!entity || entity.typeId === "minecraft:player") return false;
+    if (!nearOwner(entity.location, player)) return false;
+    const id = String(entity.id);
+    if (!id) return false;
+    nearbyEntityTypes.set(id, String(entity.typeId));
+    return true;
+  } catch (ignored) {
+    return false;
+  }
+}
+
+// Keeps the tracked id set in sync with the dimension snapshot (official
+// Dimension.getEntities with EntityQueryOptions). Unsaved or unavailable queries are ignored.
+function refreshNearby(player) {
+  try {
+    const dimension = player.dimension;
+    if (!dimension || typeof dimension.getEntities !== "function") return;
+    const found = dimension.getEntities({
+      location: player.location,
+      maxDistance: ENTITY_RADIUS,
+      excludeTypes: ["minecraft:player"],
+    });
+    const seen = new Map();
+    for (let i = 0; i < found.length; i++) {
+      try {
+        const entity = found[i];
+        if (!entity || entity.typeId === "minecraft:player") continue;
+        if (!nearOwner(entity.location, player)) continue;
+        const id = String(entity.id);
+        if (id) seen.set(id, String(entity.typeId));
+      } catch (ignored) {
+      }
+    }
+    nearbyEntityTypes = seen;
+  } catch (ignored) {
   }
 }
 
@@ -148,6 +192,7 @@ function sampleWorld() {
   if (!active) return;
   const player = ownerPlayer();
   if (!player) return;
+  refreshNearby(player);
   try {
     if (typeof world.getTimeOfDay !== "function") return;
     record({
@@ -201,8 +246,7 @@ subscribe(world.afterEvents.entitySpawn, function (event) {
   const player = ownerPlayer();
   if (!player) return;
   try {
-    if (event.entity.typeId === "minecraft:player") return;
-    if (!nearOwner(event.entity.location, player)) return;
+    if (!rememberNearby(event.entity, player)) return;
     record({
       t: tick(),
       k: "entity_spawn",
@@ -219,19 +263,27 @@ subscribe(world.afterEvents.entitySpawn, function (event) {
 
 subscribe(world.afterEvents.entityRemove, function (event) {
   if (!active || !event) return;
-  if (!event.removedEntityId && !event.typeId) return;
+  if (event.removedEntityId === undefined || event.removedEntityId === null) return;
+  const removedId = String(event.removedEntityId);
+  if (!removedId) return;
+  if (event.typeId === "minecraft:player") return;
   const player = ownerPlayer();
   if (!player) return;
   try {
-    if (event.typeId === "minecraft:player") return;
+    const trackedType = nearbyEntityTypes.get(removedId);
+    if (trackedType === undefined) return;
     // 1.17.0 EntityRemoveAfterEvent has only removedEntityId and typeId, no location.
     // Keep the optional location guard in case a newer API adds entityLocation.
-    if (event.entityLocation && !nearOwner(event.entityLocation, player)) return;
+    if (event.entityLocation && !nearOwner(event.entityLocation, player)) {
+      nearbyEntityTypes.delete(removedId);
+      return;
+    }
+    nearbyEntityTypes.delete(removedId);
     record({
       t: tick(),
       k: "entity_remove",
-      id: String(event.removedEntityId || ""),
-      type: String(event.typeId || ""),
+      id: removedId,
+      type: String(event.typeId || trackedType),
       dim: dimensionId(player.dimension),
     });
   } catch (ignored) {
@@ -243,8 +295,7 @@ subscribe(world.afterEvents.entityHurt, function (event) {
   const player = ownerPlayer();
   if (!player) return;
   try {
-    if (event.hurtEntity.typeId === "minecraft:player") return;
-    if (!nearOwner(event.hurtEntity.location, player)) return;
+    if (!rememberNearby(event.hurtEntity, player)) return;
     record({
       t: tick(),
       k: "entity_hurt",
@@ -344,6 +395,8 @@ function startRecording() {
   ownerId = owner.id;
   startTick = system.currentTick;
   limitStopped = false;
+  nearbyEntityTypes = new Map();
+  refreshNearby(owner);
   trace = Trace.createTrace({
     player: ownerName,
     dimension: dimensionId(owner.dimension),
@@ -376,6 +429,7 @@ function stopRecording(save) {
     }
     worldRun = null;
   }
+  nearbyEntityTypes = new Map();
   if (!wasActive || trace === null) return;
   if (!limitStopped) Trace.addNote(trace, "recording_stopped", tick());
   const text = Trace.serializeTrace(trace);
@@ -409,12 +463,22 @@ function exportTrace() {
   }
   const text = Trace.serializeTrace(trace);
   const lines = Trace.chatLines(text);
+  const endLine = Trace.CHAT_PREFIX + "END";
+  let startLines = 0;
+  let contLines = 0;
   for (let i = 0; i < lines.length; i++) {
-    world.sendMessage(lines[i]);
+    const line = lines[i];
+    world.sendMessage(line);
+    if (line === endLine) continue;
+    if (line.indexOf(Trace.CHAT_CONT_PREFIX) === 0) contLines++;
+    else if (line.indexOf(Trace.CHAT_PREFIX) === 0) startLines++;
   }
+  const chunkLines = startLines + contLines;
   world.sendMessage(PREFIX + "Export sent: " + trace.events.length + " events in " +
-    (lines.length - 1) + " chat lines. Copy every line that starts with " + Trace.CHAT_PREFIX +
-    " or " + Trace.CHAT_CONT_PREFIX + " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
+    chunkLines + " chat chunks (" + startLines + " " + Trace.CHAT_PREFIX + " lines, " +
+    contLines + " " + Trace.CHAT_CONT_PREFIX + " lines, followed by " + endLine +
+    "). Copy every line that starts with " + Trace.CHAT_PREFIX + " or " +
+    Trace.CHAT_CONT_PREFIX + " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
 }
 
 function sendStatus() {
@@ -449,6 +513,7 @@ subscribe(system.afterEvents.scriptEventReceive, function (event) {
     } else if (command === "clear") {
       if (active) stopRecording(false);
       trace = null;
+      nearbyEntityTypes = new Map();
       clearPersisted();
       world.sendMessage(PREFIX + "Trace cleared.");
     } else if (command === "help") {

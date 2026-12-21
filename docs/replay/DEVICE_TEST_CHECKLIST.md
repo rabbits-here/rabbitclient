@@ -45,8 +45,14 @@ Minecraft test. The items below still need a real device.
       block, and let a mob spawn near you.
 - [ ] `/scriptevent rbr:status`: shows state, player, event count and size.
 - [ ] `/scriptevent rbr:stop`: chat shows the stopped message with event count.
-- [ ] `/scriptevent rbr:export`: chat shows `RBR|` lines ending with `RBR|END`.
-- [ ] Copy all `RBR|` lines into `test.rbrtrace`, then import it in Rabbit Replay Studio.
+- [ ] `/scriptevent rbr:export`: chat shows `RBR|` and `RBR+|` lines ending with `RBR|END`.
+      The last message counts `RBR|` lines and `RBR+|` lines separately; `RBR|END` is not
+      counted as a chunk.
+- [ ] Copy all `RBR|` and `RBR+|` lines into `test.rbrtrace`, then import it in Rabbit
+      Replay Studio.
+- [ ] Spawn a mob within 64 blocks, start recording, then remove it (for example kill it and
+      wait for it to despawn). The trace contains `entity_remove` with its id. Remove a mob
+      far away or outside the loaded area: the trace does not contain it.
 - [ ] The library shows `test.rbr`; the editor shows the event count, duration, and 0
       checkpoints. The header notes say the data is partial.
 - [ ] Open `tools/replay-addon/sample_trace.rbrtrace` as a quick import check.

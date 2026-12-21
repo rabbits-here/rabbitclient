@@ -120,7 +120,7 @@ All are stable-track events. `/scriptevent` requires cheats. No experiment toggl
 | Block broken by the recording player | Event | `break` |
 | Block placed by the recording player | Event | `place` |
 | Entity spawn within 64 blocks | Event | `entity_spawn` |
-| Entity remove in loaded world | Event | `entity_remove` (`EntityRemoveAfterEvent` has no location in 1.17.0; 64-block filter not possible) |
+| Entity remove within 64 blocks (tracked ids) | Event | `entity_remove` (`EntityRemoveAfterEvent` has no location in 1.17.0; nearby entity ids come from spawn/hurt events and `Dimension.getEntities` snapshots at start and every 20 ticks) |
 | Entity hurt within 64 blocks | Event | `entity_hurt` |
 | World time of day | Every 20 ticks | `world` |
 | Recorder markers (start/stop/limit) | Start (`recording_started`), stop (`recording_stopped`), limit (`event_limit_reached`) | `note` |
@@ -292,7 +292,7 @@ never run.
   `getAllPlayers` throwing, `getVelocity` / `getRotation` throwing, and dynamic property
   write failure.
 
-### Scenarios covered (14 tests)
+### Scenarios covered (17 tests)
 
 1. Full lifecycle: load, `/scriptevent rbr:start`, movement/rotation/velocity/slot samples,
    world time sample, block break and place, near entity spawn/hurt/remove, far and
@@ -319,6 +319,14 @@ never run.
 13. Malformed events and unrelated `/scriptevent` ids are ignored.
 14. Multi-chunk persistence (320 break events > 28,000 chars): chunks stay within limits,
     and a later short save removes stale chunks.
+15. Entity removal tracking: entities near at start (via `Dimension.getEntities`), near
+    spawn, near hurt and near spawn-then-remove are tracked; far entities, entities that
+    move out of range before the next 20-tick scan, and a duplicate removal are ignored.
+    No position is guessed for `EntityRemoveAfterEvent`.
+16. Failed `getEntities` scan: start and world scans fail safely; spawn/hurt events still
+    track nearby entities; pre-existing entities are not tracked; recording still works.
+17. Export chunk counting: reported `RBR|` and `RBR+|` counts match the sent chunks;
+    `RBR|END` is not counted; joined chunks equal the saved trace.
 
 ### Bugs found and fixes
 
@@ -329,22 +337,69 @@ never run.
 | A corrupted or huge `rbr:count` dynamic property could make `clearPersisted` or `persistTrace` loop billions of times and hang the script | New `persistedCount()` validates and clamps to 15 chunks (`ceil(400000 / 28000)`); `clearPersisted` clears all 15 possible chunk slots |
 | A corrupted saved trace was reported as "No trace to export" | Export now reports "Saved trace is corrupted..." and points to `/scriptevent rbr:clear` |
 | An empty/malformed `entityRemove` event recorded an empty event | Ignore events with neither `removedEntityId` nor `typeId` |
-| `EntityRemoveAfterEvent` in official 1.17.0 has no location, so the "within 64 blocks" claim for removals was false | Claim corrected in README and this report; code keeps an optional `entityLocation` guard for a future API |
+| `EntityRemoveAfterEvent` in official 1.17.0 has no location, so the "within 64 blocks" claim for removals was false | Phase 3.2: recorder now tracks nearby entity ids (spawn/hurt events, `Dimension.getEntities` at start and every 20 ticks) and skips untracked or out-of-range removals; optional `entityLocation` guard kept for a future API |
+| Entity remove handler still recorded removals of all loaded entities, not just nearby ones | Fixed in Phase 3.2 with the tracked nearby id set; the id is deleted after the removal and when an entity leaves the radius |
+| Export summary used `lines.length - 1`, which did not name or check the `RBR|` and `RBR+|` chunk counts | Phase 3.2 audit: summary counts each sent line by prefix (`RBR|` start lines, `RBR+|` continuation lines), excludes `RBR|END`, and tests assert both counts against the actual sent chunks |
 
 ## 12. Build and test results
 
+Results after Phase 3.1 and the Phase 3.2 follow-up fixes:
+
 - Node syntax: `node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js` and
   `trace.js` passed.
-- Node trace tests: `node tools/replay-addon/test_trace.mjs` passed (`4 events, 7 chat lines`).
-- Node runtime tests: `node tools/replay-addon/test_main.mjs` passed — **14 tests, 0 failed**
+- Node trace tests: `node tools/replay-addon/test_trace.mjs` passed
+  (`4 events, 6 chat chunks`).
+- Node runtime tests: `node tools/replay-addon/test_main.mjs` passed — **17 tests, 0 failed**
   (tested on Node 24.22.1).
 - Gradle: `./gradlew testDebugUnitTest assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug`
-  — **BUILD SUCCESSFUL** (149 tasks, 5m 56s).
+  — **BUILD SUCCESSFUL** (149 tasks, 9m 54s).
 - Unit tests: **308 tests, 0 failures, 0 errors, 0 skipped** (`AddonTraceImporterTest`: 8
   tests; `ReplayRuntimeTest` still checks that native recording, playback and camera control
   stay off).
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (31,688,504 bytes).
+- No changes to `WorldSession`, game launch, Flarial/Rabbit integration, Java/Kotlin app code,
+  Gradle files or resources in Phase 3.1/3.2.
 - Not run: any real Minecraft device or emulator test (no ARM64 device with Minecraft here).
   The Node mock harness is **not** a substitute for running the behavior pack inside
   Minecraft, and it does not prove in-game behavior. Items in `DEVICE_TEST_CHECKLIST.md`,
   section C, cover that device test.
+
+## 13. Phase 3.2: entity-remove tracking and export count audit
+
+Commits on `feat/rabbit-replay-core` (not merged into `main`):
+
+- `bd6959b`: Phase 3.1 runtime tests, mock Script API, bug fixes and docs.
+- Phase 3.2 (commit after `bd6959b`, branch head at this report): nearby entity id tracking
+  for removals, exact chat chunk count reporting, extra Node tests and docs.
+
+Changes:
+
+- **Entity remove filtering without fake positions.** `main.js` now keeps a map of nearby
+  entity ids to type ids. It fills the map from `entitySpawn` and `entityHurt` events within
+  64 blocks, and from `Dimension.getEntities({ location, maxDistance: 64, excludeTypes:
+  ["minecraft:player"] })` at recording start and in the 20-tick world sample. An
+  `entityRemove` event is recorded only if `removedEntityId` is in that map and the player is
+  still the owner; the id is removed after the removal and when the entity leaves the radius.
+  Untracked and out-of-range removals are skipped. No position is invented for
+  `EntityRemoveAfterEvent`, which has only `removedEntityId` and `typeId` in 1.17.0. The map
+  is cleared on start, stop and clear. If `getEntities` fails or is missing, event tracking
+  still works.
+- **Export chunk count audit.** The old summary used `lines.length - 1` without naming or
+  checking chunk prefixes. The new summary counts each sent chat line by prefix: `RBR|`
+  start lines, `RBR+|` continuation lines, and the `RBR|END` marker is excluded from the
+  chunk total. The message shows the chunk total and both prefix counts. `chatLines` behavior
+  was audited: each trace source line starts with `RBR|`, extra 200-character pieces use
+  `RBR+|`, and `joinExportLines` rebuilds the exact original text.
+- **Tests added (Phase 3.2):** 3 new runtime tests in `test_main.mjs` (17 total): nearby
+  removal tracking with start scan, spawn/hurt tracking, out-of-range pruning, duplicate
+  removal, and far/untracked filtering; failed `getEntities` fallback; exact export chunk
+  counts. `test_trace.mjs` now also checks a 200-character boundary, `RBR|` vs `RBR+|`
+  placement on multi-line text, and the exact chunk count without `RBR|END`.
+- **Mock updates:** `test/mock_minecraft_server.mjs` now has dimension `getEntities` with
+  `EntityQueryOptions` filtering, entity state that follows spawn/remove events, entity
+  setup helpers, and `getEntities` failure injection.
+
+Remaining real-device limits (unchanged): native ReplayCore is still blocked; no native
+recording, playback or camera injection exists; the add-on is still a partial recorder
+(sampled pose, player block edits, nearby entity events, world time only, no world snapshot,
+no FOV, no client-only state); and the behavior pack has **not** been run inside Minecraft.
