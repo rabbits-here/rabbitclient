@@ -403,3 +403,128 @@ Remaining real-device limits (unchanged): native ReplayCore is still blocked; no
 recording, playback or camera injection exists; the add-on is still a partial recorder
 (sampled pose, player block edits, nearby entity events, world time only, no world snapshot,
 no FOV, no client-only state); and the behavior pack has **not** been run inside Minecraft.
+
+## 14. Phase 3.3: Mod Menu integration, status panel, install/import, paged export, compatibility
+
+Date: 2026-12-21. Branch: `feat/rabbit-replay-core` (not merged into `main`).
+
+### 14.1 Preloader submodule change (investigated, kept)
+
+- `git -C app/src/main/cpp/preloader status --short` shows three modified files:
+  `src/pl/runtime/GameHooks.cpp`, `src/pl/runtime/GameHooks.h` and
+  `src/pl/runtime/InputJni.cpp` (+18 lines). They add `AreGameHooksInstalled()` and the JNI
+  method `nativeAreGameHooksInstalled`, which `PreloaderInput.java` already calls.
+- The submodule diff is byte-identical to
+  `docs/replay/patches/preloader-hook-state.patch` (sha256
+  `da37a07c0365eab9454d73931cd28c76f57d836de72469e65e7019d19d739103` for both).
+- The change was **kept, not discarded**. CMake builds the submodule working tree into
+  `libpreloader.so`, so the debug APK includes the hook-state query. The submodule pointer
+  itself is not committed because this branch has no push access to
+  `LiteLDev/preloader-android`; the patch in `docs/replay/patches/` remains the shipped
+  record. No other preloader files were touched.
+
+### 14.2 Rabbit Client Mod Menu and Flarial-style UI integration
+
+- New **Replay** sidebar section in `overlay_mod_menu.xml`, `ModMenuOverlay.java` and
+  `ReplayMenuPanel.java`. It uses the existing Flarial-style `ModMenuTheme` cards, palette,
+  radii, text scale and compact sidebar behavior.
+- Existing sections (Modules, HUD Editor, Customize) and the old Tools → Rabbit Replay module
+  were preserved. The new section is added to section restore, navigation highlighting,
+  compact mode and geometry handling.
+- The section shows the recorder status panel and two real actions: **Open Rabbit Replay
+  Studio** and **Install or export behavior pack**.
+
+### 14.3 In-game Replay status panel (honest state only)
+
+- `ReplayRecorderStatus` and `ReplayRecorderStatusStore` hold the last real imported trace
+  metadata (file name, event count, duration, end note and active-at-end flag) and the last
+  behavior-pack export path. Values are stored only after a real import or export.
+- The panel in Replay Studio and the Mod Menu Replay section shows:
+  - Script API recorder: `Bedrock Script API add-on (@minecraft/server 1.17.0)` and the saved
+    pack file name when one was exported.
+  - Active recording: `Unknown (no live link)`. The stable Script API has no channel to send
+    live state to the launcher; the panel also shows whether the last imported trace was still
+    recording or ended cleanly, and in both cases playback stays disabled.
+  - Recorded event count and current recording duration: from the last imported trace only,
+    or “No imported trace” / “—” when nothing was imported.
+  - Partial-data warning: always visible in both places.
+- No fake live counters, no simulated recording state, no fake buttons.
+
+### 14.4 Behavior-pack install/export and import workflow
+
+- The behavior pack is bundled in `app/src/main/assets/replay/rabbit_replay_bp/` with the
+  exact same files as `tools/replay-addon/rabbit_replay_bp/`.
+- `ReplayAddonInstaller` writes `RabbitReplayRecorder.mcpack` (zip with `manifest.json`,
+  `scripts/main.js`, `scripts/trace.js`) to the app external files folder `replay-addon/`. It
+  tries to copy the unpacked pack into the known Minecraft `development_behavior_packs`
+  folders when they exist and are writable. On failure it returns the `.mcpack` and Studio
+  opens the Android share chooser for it.
+- Studio adds **Install or export behavior pack**, **Paste chat export** (multi-line dialog
+  -> `ReplayCatalog.importTraceText` -> `.rbr`) and **Add-on install and export help**. The
+  existing file picker also accepts `text/plain` and `text/*` files.
+- `AddonTraceImporter` maps the new `weather` trace kind to `WORLD_STATE` and reports
+  `activeAtEnd` and `lastNote` in its result.
+
+### 14.5 Reliable trace export/import
+
+- `/scriptevent rbr:export` still prints all chunks and the exact summary.
+- New `/scriptevent rbr:export <start> [end]` prints a 1-based chunk range. Invalid ranges
+  send a usage message and no trace lines. A range that does not reach the last chunk omits
+  `RBR|END` and tells the next range; the final range includes `RBR|END`. Joined pages
+  rebuild the exact saved trace (tested).
+- `/scriptevent rbr:help` shows the range syntax. Import works from a `.rbrtrace` file or from
+  pasted `RBR|` / `RBR+|` chat lines.
+
+### 14.6 Bedrock version compatibility
+
+- `ReplayCompatibility` checks the selected Minecraft version against minimum **1.21.60**
+  (`@minecraft/server` **1.17.0** stable track, official module version table). It uses the
+  existing `MinecraftVersion.isAtLeast` parser.
+- Supported reports `Supported: <version> (@minecraft/server 1.17.0)`; older versions report
+  `Not supported`; empty, missing, `unknown`, `null` and `Unknown version` report unknown
+  (not supported). Studio and the Mod Menu Replay section both show the result.
+- The add-on manifest keeps `min_engine_version: [1, 21, 60]` and dependency `1.17.0`.
+
+### 14.7 Documented permitted APIs investigated (official `@minecraft/server` 1.17.0)
+
+Checked the published `@minecraft/server@1.17.0` `index.d.ts` (same stable module the pack
+uses) and Microsoft Learn:
+
+- **Added to the recorder:** `world.afterEvents.weatherChange` -> `weather` event (`weather`,
+  `previous`, `dim`; owner dimension only). `world.getDay()` -> `day` field in the 20-tick
+  world sample when the function exists. Both are guarded and covered by Node tests.
+- **Verified present in 1.17.0, documented, not recorded:** `Player.camera`
+  (`setCamera`/`clear`/`fade` are write-only presets; no FOV or preset read),
+  `Player.inputPermissions`, `Player.inputInfo`, `Player.getHeadLocation()`,
+  `Player.isGliding`, `Player.isJumping`, `Entity.isSneaking`, `Entity.isSprinting`,
+  `Entity.isSwimming`, `Entity.isFalling`, `Entity.isOnGround`, `EffectAddAfterEvent`,
+  `ItemUseAfterEvent`, `PlayerSpawnAfterEvent`, `WeatherChangeBeforeEvent`,
+  `Dimension.setWeather`, `Dimension.getBlock`, `Dimension.containsBlock`.
+- **Verified absent in 1.17.0:** `Dimension.getWeather()` (only `setWeather` exists, so the
+  recorder cannot read the weather at recording start), any script file-write API, a
+  Minecraft version string getter and a world name getter.
+- No proprietary binary was inspected or modified. No reverse-engineering. Native playback,
+  camera injection and unsupported controls stay disabled; partial add-on data is still not
+  enough to rebuild a world.
+
+### 14.8 Phase 3.3 tests and build results
+
+- Node syntax: `node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js` and
+  `trace.js` passed.
+- Node trace tests: `node tools/replay-addon/test_trace.mjs` passed
+  (`4 events, 6 chat chunks`).
+- Node runtime tests: `node tools/replay-addon/test_main.mjs` passed — **19 tests, 0 failed**
+  (17 from Phase 3.2 plus paged export and weather/world-day tests; Node 24.22.1).
+- Gradle: `./gradlew testDebugUnitTest assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug`
+  — **BUILD SUCCESSFUL** (149 tasks, 4m 31s).
+- Unit tests: **314 tests, 0 failures, 0 errors, 0 skipped** (43 result files; +5
+  `ReplayCompatibilityTest`, +1 `AddonTraceImporterTest`).
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (31,739,091 bytes).
+- Remaining real-device limits: no Minecraft device or emulator test was run here. The Node
+  mock runs the real `main.js`, not Minecraft. Section A and C of
+  `DEVICE_TEST_CHECKLIST.md` cover the Studio UI, Mod Menu section, pack install/export,
+  paged export, weather event and status panel on a real device. Native playback and camera
+  injection remain blocked. The preloader submodule stays locally modified as described in
+  14.1.
+- Phase 3.3 commit is the commit after `89587cc` on `feat/rabbit-replay-core` (not merged
+  into `main`).

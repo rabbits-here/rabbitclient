@@ -14,6 +14,19 @@ ReplayCore hook exists in this build.
 - [ ] Tap the floating button: Rabbit Replay Studio opens.
 - [ ] Engine card shows "In-game record and playback: Not available" and explains the missing
       native ReplayCore hook. "Arm recording" is disabled.
+- [ ] Recorder status card shows: Bedrock version check, Script API recorder, active recording
+      ("Unknown (no live link)"), recorded events, recording duration and the partial-data
+      warning. Event count and duration come from the last imported trace, not from a live link.
+- [ ] Mod Menu → Replay shows the same status panel in the Flarial-style sidebar section; all
+      existing sections (Modules, HUD Editor, Customize) still open and keep their settings.
+- [ ] Mod Menu → Replay → "Open Rabbit Replay Studio" opens the Studio. "Install or export
+      behavior pack" either installs into `development_behavior_packs` or writes and shares
+      `RabbitReplayRecorder.mcpack`; the result message shows which happened.
+- [ ] With Minecraft 1.21.60+ installed/selected, the version check says Supported. With an
+      older version it says Not supported. With no selected version it says unknown.
+- [ ] Studio → "Import replay" accepts a `.rbrtrace` file and text files. Studio → "Paste chat
+      export" converts pasted `RBR|` / `RBR+|` lines into a `.rbr` in the library.
+- [ ] "Add-on install and export help" shows the install and export steps.
 - [ ] Engine card text also shows the verified preloader probe result. Inside the game process
       with hook rules loaded it should say "Verified preloader hooks are active: pause menu, HUD
       screen and menu visibility." and still say no verified hook exists for player, entity,
@@ -48,8 +61,14 @@ Minecraft test. The items below still need a real device.
 - [ ] `/scriptevent rbr:export`: chat shows `RBR|` and `RBR+|` lines ending with `RBR|END`.
       The last message counts `RBR|` lines and `RBR+|` lines separately; `RBR|END` is not
       counted as a chunk.
+- [ ] `/scriptevent rbr:export 1 2`: chat shows only chunks 1 and 2, no `RBR|END`, and a
+      message with the next range. Running the suggested next range prints the rest and joins
+      to the saved trace.
+- [ ] Change the weather (e.g. `/weather rain`) while recording: the trace contains a
+      `weather` event with the new and previous weather for that dimension.
 - [ ] Copy all `RBR|` and `RBR+|` lines into `test.rbrtrace`, then import it in Rabbit
-      Replay Studio.
+      Replay Studio. Also try pasting the lines with "Paste chat export". Both produce the
+      same replay. The recorder status panel updates with the imported event count and duration.
 - [ ] Spawn a mob within 64 blocks, start recording, then remove it (for example kill it and
       wait for it to despawn). The trace contains `entity_remove` with its id. Remove a mob
       far away or outside the loaded area: the trace does not contain it.

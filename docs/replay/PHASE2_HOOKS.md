@@ -78,6 +78,11 @@ submodule with `git apply` before building if the submodule is clean. Without th
 Java wrapper catches `UnsatisfiedLinkError` and reports the hooks as not installed; nothing
 crashes and replay stays unavailable.
 
+Phase 3.3 check (2026-12-21): the local submodule working tree already has that exact patch
+applied (three files, +18 lines, byte-identical to the patch file). Keep it; do not reset the
+submodule and do not commit the submodule pointer. See
+[`PHASE3_DATA_SOURCE.md`](PHASE3_DATA_SOURCE.md) section 14.1.
+
 ## 5. Temporary replay world and camera injection
 
 - `WorldSession` is an offline save editor. It refuses to run while the game is running and

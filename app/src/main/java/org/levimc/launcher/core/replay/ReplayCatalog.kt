@@ -7,6 +7,15 @@ import java.io.File
 import java.io.IOException
 
 /**
+ * Result of importing one file into the library. A converted add-on trace carries its
+ * converter result (warnings, event count, end state) so the UI can show real data.
+ */
+data class ReplayImportOutcome(
+    val clip: ReplayClip,
+    val trace: AddonTraceImporter.Result?
+)
+
+/**
  * Local replay-file catalog for Rabbit Client.
  *
  * IMPORTANT: `.flrreplay` is treated as an opaque file. Flarial's public docs do
@@ -29,18 +38,35 @@ class ReplayCatalog(context: Context) {
      */
     @Synchronized
     @Throws(IOException::class)
-    fun importReplay(uri: Uri): ReplayClip {
+    fun importReplay(uri: Uri): ReplayClip = importReplayWithDetails(uri).clip
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun importReplayWithDetails(uri: Uri): ReplayImportOutcome {
         val displayName = queryDisplayName(uri) ?: "imported-replay.${ReplayConstants.EXT_FLRREPLAY}"
         val input = appContext.contentResolver.openInputStream(uri)
             ?: throw IOException("Android could not open the selected replay")
         if (AddonTraceImporter.isTraceName(displayName)) {
             val text = input.use { readTraceText(it) }
             val result = AddonTraceImporter.convert(text, displayName, library.directory())
-            return ReplayClip(
+            val clip = ReplayClip(
                 result.file, result.file.length(), result.file.lastModified(), ReplayConstants.EXT_RBR
             )
+            return ReplayImportOutcome(clip, result)
         }
-        return library.importStream(displayName, input)
+        return ReplayImportOutcome(library.importStream(displayName, input), null)
+    }
+
+    /**
+     * Converts pasted chat export text (or raw RBRTRACE1 text) into a `.rbr` recording.
+     * Used by the Studio "Paste chat export" action.
+     */
+    @Synchronized
+    @Throws(IOException::class)
+    fun importTraceText(raw: String, displayName: String?): AddonTraceImporter.Result {
+        val name = displayName?.takeIf { it.isNotBlank() }
+            ?: "chat-export.${AddonTraceImporter.EXT_TRACE}"
+        return AddonTraceImporter.convert(raw, name, library.directory())
     }
 
     private fun readTraceText(input: java.io.InputStream): String {

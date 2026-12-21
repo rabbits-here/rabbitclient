@@ -29,6 +29,7 @@ const {
   entityRemoveEvent,
   entityHurtEvent,
   playerLeaveEvent,
+  weatherChangeEvent,
 } = await import("./test/mock_minecraft_server.mjs");
 const Trace = await import("./rabbit_replay_bp/scripts/trace.js");
 
@@ -40,6 +41,7 @@ async function loadAddon(options = {}) {
     keepPlayers: !!options.keepPlayers,
     currentTick: options.currentTick || 0,
     timeOfDay: options.timeOfDay,
+    day: options.day,
   });
   if (options.storage) mock.seedStorage(options.storage);
   if (options.players) mock.setPlayers(options.players);
@@ -50,6 +52,11 @@ async function loadAddon(options = {}) {
 
 function runCommand(name) {
   const handled = mock.emitScriptEvent("rbr:" + name);
+  assert.equal(handled, true, "scriptEventReceive signal is unavailable");
+}
+
+function runCommandMessage(name, message) {
+  const handled = mock.emitScriptEvent("rbr:" + name, message);
   assert.equal(handled, true, "scriptEventReceive signal is unavailable");
 }
 
@@ -173,7 +180,7 @@ test("recorder lifecycle: start, sample, events, stop, save, restore, export, cl
 
   const worldEvents = stored.events.filter((event) => event.k === "world");
   assert.equal(worldEvents.length, 1);
-  assert.deepEqual(worldEvents[0], { t: 20, k: "world", timeOfDay: 6000, dim: "minecraft:overworld" });
+  assert.deepEqual(worldEvents[0], { t: 20, k: "world", timeOfDay: 6000, dim: "minecraft:overworld", day: 0 });
 
   const breakEvents = stored.events.filter((event) => event.k === "break");
   assert.equal(breakEvents.length, 1);
@@ -622,7 +629,7 @@ test("malformed events and unrelated commands are ignored", async () => {
   assert.deepEqual(mock.messages, []);
 
   runCommand("help");
-  assert.match(lastMessage(), /Commands: \/scriptevent rbr:start \| stop \| status \| export \| clear/);
+  assert.match(lastMessage(), /Commands: \/scriptevent rbr:start \| stop \| status \| export \[start\] \[end\] \| clear/);
 
   runCommand("start");
   mock.emitAfterEvent("playerBreakBlock", null);
@@ -790,6 +797,93 @@ test("export reports exact RBR| and RBR+| chunk counts", async () => {
   assert.equal(Number(match[2]), Number(match[3]) + Number(match[4]));
   assert.notEqual(Number(match[2]), exported.length, "RBR|END is not counted as a chunk");
   assert.equal(Trace.joinExportLines(exported), savedText);
+});
+
+test("paged export sends only the requested chunks and keeps joining exact", async () => {
+  const alice = createPlayer({ name: "Alice", id: "a" });
+  await loadAddon({ players: [alice] });
+  runCommand("start");
+  for (let i = 0; i < 24; i++) {
+    mock.emitAfterEvent("playerBreakBlock", breakBlockEvent(alice, "minecraft:stone", { x: i, y: 63, z: 0 }));
+  }
+  runCommand("stop");
+  const savedText = storedText();
+  const expectedLines = Trace.chatLines(savedText);
+  const expectedChunks = expectedLines.slice(0, -1);
+  assert.ok(expectedChunks.length >= 4, "expected at least 4 chunks, got " + expectedChunks.length);
+
+  // Invalid ranges send a usage message and no trace lines.
+  runCommandMessage("export", "0");
+  assert.match(lastMessage(), /Export range: \/scriptevent rbr:export \[start\] \[end\]/);
+  runCommandMessage("export", "3 2");
+  assert.match(lastMessage(), /Export range:/);
+  runCommandMessage("export", "999");
+  assert.match(lastMessage(), /Export range starts after the last chunk/);
+  assert.equal(traceChatLines().length, 0);
+
+  // Page 1: chunks 1-2, no END marker yet.
+  runCommandMessage("export", "1 2");
+  const firstPage = traceChatLines();
+  assert.deepEqual(firstPage, expectedChunks.slice(0, 2));
+  assert.ok(!firstPage.includes("RBR|END"));
+  assert.match(lastMessage(), /Export sent chunks 1-2 of \d+ \(\d+ RBR\| lines, \d+ RBR\+\| lines\)\. Run \/scriptevent rbr:export 3 \d+ for the rest\./);
+
+  // Remaining chunks: 3 to end, includes END and joins to the original trace.
+  runCommandMessage("export", "3 " + expectedChunks.length);
+  const rest = traceChatLines().filter((line) => !firstPage.includes(line));
+  assert.deepEqual(rest, expectedLines.slice(2));
+  assert.equal(rest[rest.length - 1], "RBR|END");
+  assert.match(lastMessage(), /followed by RBR\|END\)\./);
+  assert.equal(Trace.joinExportLines(firstPage.concat(rest)), savedText);
+  assert.deepEqual(Trace.parseTraceText(Trace.joinExportLines(firstPage.concat(rest))), Trace.parseTraceText(savedText));
+
+  // A single start value exports from that chunk to the end.
+  const before = traceChatLines().length;
+  runCommandMessage("export", "2");
+  const tail = traceChatLines().slice(before);
+  assert.deepEqual(tail, expectedLines.slice(1));
+  assert.equal(tail[tail.length - 1], "RBR|END");
+});
+
+test("weather changes and world day are recorded only while recording", async () => {
+  const alice = createPlayer({ name: "Alice", id: "a", location: { x: 0, y: 64, z: 0 } });
+  const bob = createPlayer({ name: "Bob", id: "b", location: { x: 400, y: 64, z: 0 } });
+  await loadAddon({ players: [alice, bob], day: 7 });
+  // Idle weather change is ignored.
+  mock.emitAfterEvent("weatherChange", weatherChangeEvent("Rain", "Clear", "minecraft:overworld"));
+  assert.deepEqual(mock.messages, []);
+
+  runCommand("start");
+  mock.advance(20);
+  mock.emitAfterEvent("weatherChange", weatherChangeEvent("Thunder", "Rain", "minecraft:overworld"));
+  // Weather in another dimension is ignored.
+  mock.emitAfterEvent("weatherChange", weatherChangeEvent("Clear", "Rain", "minecraft:nether"));
+  runCommand("stop");
+
+  const parsed = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
+  const weather = parsed.events.filter((event) => event.k === "weather");
+  assert.deepEqual(weather, [{
+    t: 20, k: "weather", weather: "Thunder", previous: "Rain", dim: "minecraft:overworld",
+  }]);
+  const worldEvents = parsed.events.filter((event) => event.k === "world");
+  assert.equal(worldEvents.length, 1);
+  assert.equal(worldEvents[0].day, 7);
+  assert.equal(worldEvents[0].timeOfDay, 1000);
+
+  // getDay missing is safe: the world sample still records timeOfDay.
+  await loadAddon({
+    players: [alice],
+    setup() {
+      mock.setDayAvailable(false);
+    },
+  });
+  runCommand("start");
+  mock.advance(20);
+  runCommand("stop");
+  const withoutDay = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
+  const worldWithoutDay = withoutDay.events.filter((event) => event.k === "world");
+  assert.equal(worldWithoutDay.length, 1);
+  assert.equal("day" in worldWithoutDay[0], false);
 });
 
 // ------------------------------------------------------------------ runner

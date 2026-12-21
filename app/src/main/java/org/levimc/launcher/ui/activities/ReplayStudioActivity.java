@@ -24,30 +24,40 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.content.res.ResourcesCompat;
 
 import com.google.android.material.button.MaterialButton;
 
 import org.levimc.launcher.R;
+import org.levimc.launcher.core.replay.AddonTraceImporter;
 import org.levimc.launcher.core.replay.CameraInterpolation;
 import org.levimc.launcher.core.replay.CameraKeyframe;
 import org.levimc.launcher.core.replay.CameraPose;
 import org.levimc.launcher.core.replay.ReplayCameraPath;
+import org.levimc.launcher.core.replay.ReplayAddonInstaller;
 import org.levimc.launcher.core.replay.ReplayCapabilities;
 import org.levimc.launcher.core.replay.ReplayCatalog;
 import org.levimc.launcher.core.replay.ReplayClip;
+import org.levimc.launcher.core.replay.ReplayCompatibility;
+import org.levimc.launcher.core.replay.ReplayCompatibilityResult;
 import org.levimc.launcher.core.replay.ReplayConstants;
 import org.levimc.launcher.core.replay.ReplayFormat;
 import org.levimc.launcher.core.replay.ReplayFormatException;
+import org.levimc.launcher.core.replay.ReplayImportOutcome;
 import org.levimc.launcher.core.replay.ReplayProject;
 import org.levimc.launcher.core.replay.ReplayProjectEditor;
 import org.levimc.launcher.core.replay.ReplayProjectStore;
+import org.levimc.launcher.core.replay.ReplayRecorderStatus;
+import org.levimc.launcher.core.replay.ReplayRecorderStatusStore;
 import org.levimc.launcher.core.replay.ReplayRecoveryResult;
 import org.levimc.launcher.core.replay.ReplayRuntime;
 import org.levimc.launcher.core.replay.ReplayRuntimeProvider;
 import org.levimc.launcher.core.replay.ReplayRuntimeStatus;
 import org.levimc.launcher.core.replay.ReplayState;
 import org.levimc.launcher.core.replay.ReplaySummary;
+import org.levimc.launcher.core.versions.GameVersion;
+import org.levimc.launcher.core.versions.VersionManager;
 import org.levimc.launcher.ui.widget.ReplayCameraPathView;
 import org.levimc.launcher.ui.widget.ReplayTimelineView;
 
@@ -97,6 +107,11 @@ public final class ReplayStudioActivity extends BaseActivity {
     private TextView capabilityText;
     private MaterialButton recordButton;
     private TextView recordNote;
+    private TextView statusCompatibilityValue;
+    private TextView statusRecorderValue;
+    private TextView statusActiveValue;
+    private TextView statusEventsValue;
+    private TextView statusDurationValue;
 
     private LinearLayout editorSection;
     private TextView editorTitle;
@@ -139,6 +154,12 @@ public final class ReplayStudioActivity extends BaseActivity {
         });
         setContentView(buildUi());
         refreshLibrary(true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshRecorderPanel();
     }
 
     @Override
@@ -260,6 +281,7 @@ public final class ReplayStudioActivity extends BaseActivity {
         subtitle.setPadding(0, dp(6), 0, 0);
         content.addView(subtitle);
 
+        content.addView(recorderCard());
         content.addView(engineCard());
         content.addView(libraryCard());
         content.addView(editorCard());
@@ -280,6 +302,221 @@ public final class ReplayStudioActivity extends BaseActivity {
         params.topMargin = dp(topMarginDp);
         card.setLayoutParams(params);
         return card;
+    }
+
+    private View recorderCard() {
+        LinearLayout card = card(16);
+        TextView heading = textView(getString(R.string.replay_recorder_title), 15, colorTextPrimary, true);
+        card.addView(heading);
+        TextView subtitle = textView(getString(R.string.replay_recorder_subtitle), 12, colorTextSecondary, false);
+        subtitle.setLineSpacing(dp(2), 1f);
+        subtitle.setPadding(0, dp(4), 0, 0);
+        card.addView(subtitle);
+
+        statusCompatibilityValue = addStatusRow(card, R.string.replay_compat_label);
+        statusRecorderValue = addStatusRow(card, R.string.replay_status_recorder_label);
+        statusActiveValue = addStatusRow(card, R.string.replay_status_active_label);
+        statusEventsValue = addStatusRow(card, R.string.replay_status_events_label);
+        statusDurationValue = addStatusRow(card, R.string.replay_status_duration_label);
+
+        TextView partialTitle = textView(getString(R.string.replay_status_partial_title), 11, colorDanger, true);
+        partialTitle.setPadding(0, dp(12), 0, 0);
+        card.addView(partialTitle);
+        TextView partialText = textView(ReplayRecorderStatus.PARTIAL_DATA_WARNING, 12, colorTextPrimary, false);
+        partialText.setLineSpacing(dp(2), 1f);
+        partialText.setBackground(rounded(colorDangerSoft, dp(12), colorDanger, 0x44, dp(1)));
+        partialText.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams partialParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        partialParams.topMargin = dp(6);
+        partialText.setLayoutParams(partialParams);
+        card.addView(partialText);
+
+        MaterialButton packButton = actionButton(getString(R.string.replay_pack_button), Action.PRIMARY, v -> installOrExportPack());
+        packButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 44, 14));
+        card.addView(packButton);
+
+        MaterialButton pasteButton = actionButton(getString(R.string.replay_paste_button), Action.SECONDARY, v -> promptPasteExport());
+        pasteButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 8));
+        card.addView(pasteButton);
+
+        MaterialButton guideButton = actionButton(getString(R.string.replay_guide_button), Action.SECONDARY, v -> showAddonGuide());
+        guideButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 8));
+        card.addView(guideButton);
+
+        refreshRecorderPanel();
+        return card;
+    }
+
+    private TextView addStatusRow(LinearLayout parent, int labelRes) {
+        TextView label = textView(getString(labelRes), 11, colorTextSecondary, false);
+        label.setPadding(0, dp(10), 0, 0);
+        parent.addView(label);
+        TextView value = textView("", 13, colorTextPrimary, false);
+        value.setLineSpacing(dp(2), 1f);
+        value.setPadding(0, dp(2), 0, 0);
+        parent.addView(value);
+        return value;
+    }
+
+    private void refreshRecorderPanel() {
+        if (statusRecorderValue == null) return;
+        ReplayRecorderStatus status = ReplayRecorderStatusStore.read(this);
+        ReplayCompatibilityResult compat = ReplayCompatibility.check(installedMinecraftVersion());
+        if (compat.getSupported() == null) {
+            statusCompatibilityValue.setText(getString(R.string.replay_compat_unknown, compat.getMinimumVersion()));
+            statusCompatibilityValue.setTextColor(colorTextSecondary);
+        } else if (compat.getSupported()) {
+            statusCompatibilityValue.setText(getString(R.string.replay_compat_supported,
+                    compat.getInstalledVersion(), compat.getRequiredScriptModule()));
+            statusCompatibilityValue.setTextColor(colorAccentText);
+        } else {
+            statusCompatibilityValue.setText(getString(R.string.replay_compat_unsupported,
+                    compat.getInstalledVersion(), compat.getMinimumVersion()));
+            statusCompatibilityValue.setTextColor(colorDanger);
+        }
+
+        StringBuilder recorder = new StringBuilder(status.getScriptApiRecorder());
+        if (!TextUtils.isEmpty(status.getPackExportedPath())) {
+            recorder.append("\n").append(getString(R.string.replay_status_pack_exported,
+                    new File(status.getPackExportedPath()).getName()));
+        }
+        statusRecorderValue.setText(recorder.toString());
+
+        StringBuilder active = new StringBuilder(getString(R.string.replay_status_active_unknown));
+        active.append("\n").append(getString(R.string.replay_status_live_unavailable));
+        if (status.getLastTraceActive() != null) {
+            active.append("\n").append(status.getLastTraceActive()
+                    ? getString(R.string.replay_status_last_active_yes)
+                    : getString(R.string.replay_status_last_active_no));
+        } else if (!TextUtils.isEmpty(status.getTraceName())) {
+            active.append("\n").append(getString(R.string.replay_status_last_active_unknown));
+        }
+        statusActiveValue.setText(active.toString());
+
+        StringBuilder events = new StringBuilder(status.getRecordedEvents() == null
+                ? getString(R.string.replay_status_events_none)
+                : getString(R.string.replay_status_events_value, status.getRecordedEvents()));
+        if (!TextUtils.isEmpty(status.getTraceName())) {
+            events.append("\n").append(getString(R.string.replay_status_last_trace, status.getTraceName()));
+        }
+        statusEventsValue.setText(events.toString());
+
+        statusDurationValue.setText(status.getDurationMs() == null
+                ? getString(R.string.replay_status_duration_none)
+                : getString(R.string.replay_status_duration_value,
+                        ReplayTimelineView.formatTime(status.getDurationMs())));
+    }
+
+    private String installedMinecraftVersion() {
+        try {
+            VersionManager manager = VersionManager.getIfInitialized();
+            if (manager == null) return null;
+            GameVersion current = manager.getSelectedVersion();
+            if (current == null) return null;
+            if (!TextUtils.isEmpty(current.versionCode)) return current.versionCode;
+            return current.displayName;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void installOrExportPack() {
+        io.execute(() -> {
+            try {
+                ReplayAddonInstaller.InstallResult result = ReplayAddonInstaller.installOrExport(this);
+                runOnUiThread(() -> {
+                    toast(result.getMessage());
+                    refreshRecorderPanel();
+                    if (!result.getInstalled()) shareMcpack(result.getMcpack());
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> toast(getString(R.string.replay_pack_failed, message(error))));
+            }
+        });
+    }
+
+    private void shareMcpack(File file) {
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("application/octet-stream");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, getString(R.string.replay_pack_share_title)));
+        } catch (Exception error) {
+            toast(getString(R.string.replay_pack_saved, file.getAbsolutePath()));
+        }
+    }
+
+    private void promptPasteExport() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setMinLines(8);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setHint(R.string.replay_paste_hint);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        input.setTextColor(colorTextPrimary);
+        setFont(input, Typeface.NORMAL);
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setPadding(dp(20), dp(8), dp(20), dp(4));
+        wrapper.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.replay_paste_title)
+                .setView(wrapper)
+                .setPositiveButton(R.string.replay_paste_import, (dialog, which) -> {
+                    String raw = input.getText().toString();
+                    if (raw.trim().isEmpty()) {
+                        toast(getString(R.string.replay_paste_empty));
+                        return;
+                    }
+                    importPastedTrace(raw);
+                })
+                .setNegativeButton(R.string.replay_cancel, null)
+                .show();
+    }
+
+    private void importPastedTrace(String raw) {
+        io.execute(() -> {
+            try {
+                AddonTraceImporter.Result result = catalog.importTraceText(raw, null);
+                recordTraceImport(result);
+                runOnUiThread(() -> {
+                    toast(importMessage(result));
+                    refreshRecorderPanel();
+                    refreshLibrary(true);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> toast(getString(R.string.replay_import_failed, message(error))));
+            }
+        });
+    }
+
+    private void showAddonGuide() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.replay_guide_title)
+                .setMessage(R.string.replay_guide_text)
+                .setPositiveButton(R.string.replay_ok, null)
+                .show();
+    }
+
+    private void recordTraceImport(AddonTraceImporter.Result result) {
+        ReplayRecorderStatusStore.recordTraceImport(
+                this,
+                result.getFile().getName(),
+                result.getSummary().getEventCount(),
+                result.getSummary().getDurationMs(),
+                result.getActiveAtEnd(),
+                result.getLastNote()
+        );
+    }
+
+    private String importMessage(AddonTraceImporter.Result result) {
+        String base = getString(R.string.replay_import_done, result.getFile().getName());
+        if (result.getWarnings().isEmpty()) return base;
+        return base + "\n" + getString(R.string.replay_import_warnings,
+                TextUtils.join("; ", result.getWarnings()));
     }
 
     private View engineCard() {
@@ -572,7 +809,8 @@ public final class ReplayStudioActivity extends BaseActivity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "application/octet-stream", "application/zip", "application/x-zip-compressed", "*/*"
+                "application/octet-stream", "application/zip", "application/x-zip-compressed",
+                "text/plain", "text/*", "*/*"
         });
         try {
             importLauncher.launch(intent);
@@ -584,9 +822,15 @@ public final class ReplayStudioActivity extends BaseActivity {
     private void importReplay(Uri uri) {
         io.execute(() -> {
             try {
-                ReplayClip clip = catalog.importReplay(uri);
+                ReplayImportOutcome outcome = catalog.importReplayWithDetails(uri);
+                AddonTraceImporter.Result trace = outcome.getTrace();
+                if (trace != null) recordTraceImport(trace);
+                final String doneMessage = trace != null
+                        ? importMessage(trace)
+                        : getString(R.string.replay_import_done, outcome.getClip().getFile().getName());
                 runOnUiThread(() -> {
-                    toast(getString(R.string.replay_import_done, clip.getFile().getName()));
+                    toast(doneMessage);
+                    refreshRecorderPanel();
                     refreshLibrary(true);
                 });
             } catch (Exception error) {

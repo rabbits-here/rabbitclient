@@ -21,6 +21,7 @@ const SIGNALS = [
   "entityRemove",
   "entityHurt",
   "playerLeave",
+  "weatherChange",
   "scriptEventReceive",
 ];
 const SCRIPT_SIGNALS = new Set(["scriptEventReceive"]);
@@ -32,6 +33,7 @@ const state = {
   messages: [],
   currentTick: 0,
   timeOfDay: 1000,
+  day: 0,
   dynamicProperties: new Map(),
   intervals: new Map(),
   nextRunId: 1,
@@ -151,6 +153,10 @@ function getTimeOfDay() {
   return state.timeOfDay;
 }
 
+function getDay() {
+  return state.day;
+}
+
 export const world = {
   afterEvents: worldAfterEvents,
   beforeEvents: {},
@@ -159,6 +165,7 @@ export const world = {
   setDynamicProperty,
   sendMessage,
   getTimeOfDay,
+  getDay,
 };
 
 function runInterval(callback, tickInterval) {
@@ -267,6 +274,10 @@ export function playerLeaveEvent(player) {
   return { playerId: player.id, playerName: player.name };
 }
 
+export function weatherChangeEvent(newWeather, previousWeather, dimension = "minecraft:overworld") {
+  return { dimension, newWeather, previousWeather };
+}
+
 // ------------------------------------------------------------------ mock controls
 
 export const mock = {
@@ -277,6 +288,7 @@ export const mock = {
     state.messages = [];
     state.currentTick = options.currentTick || 0;
     state.timeOfDay = options.timeOfDay === undefined ? 1000 : options.timeOfDay;
+    state.day = options.day === undefined ? 0 : options.day;
     state.intervals.clear();
     state.nextRunId = 1;
     state.clearedRunIds = [];
@@ -286,6 +298,7 @@ export const mock = {
     state.failGetEntities = false;
     state.failPlayerMethods.clear();
     world.getTimeOfDay = getTimeOfDay;
+    world.getDay = getDay;
     rebuildSignals();
   },
 
@@ -327,6 +340,14 @@ export const mock = {
 
   setTimeOfDayAvailable(available) {
     world.getTimeOfDay = available ? getTimeOfDay : undefined;
+  },
+
+  setDay(value) {
+    state.day = value;
+  },
+
+  setDayAvailable(available) {
+    world.getDay = available ? getDay : undefined;
   },
 
   seedStorage(values) {

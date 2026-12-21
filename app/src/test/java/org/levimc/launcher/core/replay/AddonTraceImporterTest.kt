@@ -167,6 +167,36 @@ class AddonTraceImporterTest {
     }
 
     @Test
+    fun convertsWeatherEventsAndReportsTraceEndState() {
+        val text = trace(
+            """{"t":0,"k":"note","note":"recording_started"}""",
+            """{"t":20,"k":"weather","weather":"Rain","previous":"Clear","dim":"minecraft:overworld"}""",
+            """{"t":40,"k":"note","note":"recording_stopped"}"""
+        )
+        val result = AddonTraceImporter.convert(text, "weather.rbrtrace", File(temp.root, "out"))
+        assertEquals(false, result.activeAtEnd)
+        assertEquals("recording_stopped", result.lastNote)
+        val recording = ReplayFormat.readRecording(result.file)
+        assertEquals(ReplayEventType.WORLD_STATE, recording.events[1].type)
+        assertTrue(recording.events[1].payload.contains("\"weather\":\"Rain\""))
+        assertTrue(recording.events[1].payload.contains("\"previous\":\"Clear\""))
+
+        val stillRecording = AddonTraceImporter.convert(
+            trace("""{"t":0,"k":"note","note":"recording_started"}"""),
+            "active.rbrtrace", File(temp.root, "out")
+        )
+        assertEquals(true, stillRecording.activeAtEnd)
+        assertEquals("recording_started", stillRecording.lastNote)
+
+        val unknown = AddonTraceImporter.convert(
+            trace("""{"t":0,"k":"player","x":0.0,"y":64.0,"z":0.0}"""),
+            "unknown.rbrtrace", File(temp.root, "out")
+        )
+        assertEquals(null, unknown.activeAtEnd)
+        assertEquals(null, unknown.lastNote)
+    }
+
+    @Test
     fun traceNameDetectionAndTickRate() {
         assertTrue(AddonTraceImporter.isTraceName("run.RBRTRACE"))
         assertTrue(AddonTraceImporter.isTraceName("run.rbrtrace"))

@@ -10,7 +10,8 @@
  *   /scriptevent rbr:start    start a new recording
  *   /scriptevent rbr:stop     stop and save the trace in world dynamic properties
  *   /scriptevent rbr:status   show recording state and event count
- *   /scriptevent rbr:export   print the trace to chat in RBR| chunks (copy them to a file)
+ *   /scriptevent rbr:export [start] [end]  print the trace to chat in RBR| chunks (copy them to a file);
+ *                                          optional 1-based chunk range for long traces
  *   /scriptevent rbr:clear    delete the stored trace
  *   /scriptevent rbr:help     show these commands
  */
@@ -195,12 +196,17 @@ function sampleWorld() {
   refreshNearby(player);
   try {
     if (typeof world.getTimeOfDay !== "function") return;
-    record({
+    const event = {
       t: tick(),
       k: "world",
       timeOfDay: world.getTimeOfDay(),
       dim: dimensionId(player.dimension),
-    });
+    };
+    try {
+      if (typeof world.getDay === "function") event.day = world.getDay();
+    } catch (ignored) {
+    }
+    record(event);
   } catch (ignored) {
   }
 }
@@ -304,6 +310,27 @@ subscribe(world.afterEvents.entityHurt, function (event) {
       damage: event.damage,
       cause: event.damageSource ? String(event.damageSource.cause || "") : "",
       dim: dimensionId(event.hurtEntity.dimension),
+    });
+  } catch (ignored) {
+  }
+});
+
+subscribe(world.afterEvents.weatherChange, function (event) {
+  if (!active || !event) return;
+  const player = ownerPlayer();
+  if (!player) return;
+  try {
+    const playerDimension = dimensionId(player.dimension);
+    const eventDimension = event.dimension === undefined || event.dimension === null
+      ? "" : String(event.dimension);
+    if (eventDimension && playerDimension && eventDimension !== playerDimension) return;
+    record({
+      t: tick(),
+      k: "weather",
+      weather: String(event.newWeather),
+      previous: event.previousWeather === undefined || event.previousWeather === null
+        ? "" : String(event.previousWeather),
+      dim: eventDimension || playerDimension,
     });
   } catch (ignored) {
   }
@@ -438,7 +465,7 @@ function stopRecording(save) {
     text.length + " chars. Use /scriptevent rbr:export to copy the trace to chat.");
 }
 
-function exportTrace() {
+function exportTrace(message) {
   if (trace === null) {
     const saved = loadPersisted();
     let parsed = null;
@@ -464,21 +491,75 @@ function exportTrace() {
   const text = Trace.serializeTrace(trace);
   const lines = Trace.chatLines(text);
   const endLine = Trace.CHAT_PREFIX + "END";
+  const chunks = lines.length > 0 && lines[lines.length - 1] === endLine
+    ? lines.slice(0, lines.length - 1) : lines.slice();
+  const total = chunks.length;
+  const tokens = String(message || "").trim().split(/\s+/).filter(function (token) {
+    return token.length > 0;
+  });
+  if (tokens.length > 2) {
+    world.sendMessage(PREFIX + "Export range: /scriptevent rbr:export [start] [end] (1-based chunk numbers).");
+    return;
+  }
+  let start = 1;
+  let end = total;
+  if (tokens.length >= 1) {
+    const parsedStart = Number(tokens[0]);
+    if (!Number.isInteger(parsedStart) || parsedStart < 1) {
+      world.sendMessage(PREFIX + "Export range: /scriptevent rbr:export [start] [end] (1-based chunk numbers).");
+      return;
+    }
+    start = parsedStart;
+    if (tokens.length === 2) {
+      const parsedEnd = Number(tokens[1]);
+      if (!Number.isInteger(parsedEnd) || parsedEnd < start) {
+        world.sendMessage(PREFIX + "Export range: /scriptevent rbr:export [start] [end] (1-based chunk numbers).");
+        return;
+      }
+      end = Math.min(parsedEnd, total);
+    }
+  }
+  if (total === 0) {
+    world.sendMessage(PREFIX + "No trace content to export.");
+    return;
+  }
+  if (start > total) {
+    world.sendMessage(PREFIX + "Export range starts after the last chunk (" + total + ").");
+    return;
+  }
+  const everyChunk = start === 1 && end >= total;
+  if (!everyChunk) {
+    world.sendMessage(PREFIX + "Exporting chunks " + start + "-" + end + " of " + total +
+      " for " + trace.events.length + " events.");
+  }
+  const selected = chunks.slice(start - 1, end);
   let startLines = 0;
   let contLines = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  for (let i = 0; i < selected.length; i++) {
+    const line = selected[i];
     world.sendMessage(line);
-    if (line === endLine) continue;
     if (line.indexOf(Trace.CHAT_CONT_PREFIX) === 0) contLines++;
     else if (line.indexOf(Trace.CHAT_PREFIX) === 0) startLines++;
   }
+  const includeEnd = end >= total;
+  if (includeEnd) world.sendMessage(endLine);
   const chunkLines = startLines + contLines;
-  world.sendMessage(PREFIX + "Export sent: " + trace.events.length + " events in " +
-    chunkLines + " chat chunks (" + startLines + " " + Trace.CHAT_PREFIX + " lines, " +
-    contLines + " " + Trace.CHAT_CONT_PREFIX + " lines, followed by " + endLine +
-    "). Copy every line that starts with " + Trace.CHAT_PREFIX + " or " +
-    Trace.CHAT_CONT_PREFIX + " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
+  if (includeEnd && everyChunk) {
+    world.sendMessage(PREFIX + "Export sent: " + trace.events.length + " events in " +
+      chunkLines + " chat chunks (" + startLines + " " + Trace.CHAT_PREFIX + " lines, " +
+      contLines + " " + Trace.CHAT_CONT_PREFIX + " lines, followed by " + endLine +
+      "). Copy every line that starts with " + Trace.CHAT_PREFIX + " or " +
+      Trace.CHAT_CONT_PREFIX + " into a .rbrtrace file, then import it in Rabbit Replay Studio.");
+  } else if (includeEnd) {
+    world.sendMessage(PREFIX + "Export sent chunks " + start + "-" + end + " of " + total +
+      " (" + startLines + " " + Trace.CHAT_PREFIX + " lines, " + contLines + " " +
+      Trace.CHAT_CONT_PREFIX + " lines, followed by " + endLine + ").");
+  } else {
+    world.sendMessage(PREFIX + "Export sent chunks " + start + "-" + end + " of " + total +
+      " (" + startLines + " " + Trace.CHAT_PREFIX + " lines, " + contLines + " " +
+      Trace.CHAT_CONT_PREFIX + " lines). Run /scriptevent rbr:export " + (end + 1) + " " +
+      total + " for the rest.");
+  }
 }
 
 function sendStatus() {
@@ -509,7 +590,7 @@ subscribe(system.afterEvents.scriptEventReceive, function (event) {
     } else if (command === "status") {
       sendStatus();
     } else if (command === "export") {
-      exportTrace();
+      exportTrace(event.message);
     } else if (command === "clear") {
       if (active) stopRecording(false);
       trace = null;
@@ -517,7 +598,7 @@ subscribe(system.afterEvents.scriptEventReceive, function (event) {
       clearPersisted();
       world.sendMessage(PREFIX + "Trace cleared.");
     } else if (command === "help") {
-      world.sendMessage(PREFIX + "Commands: /scriptevent rbr:start | stop | status | export | clear");
+      world.sendMessage(PREFIX + "Commands: /scriptevent rbr:start | stop | status | export [start] [end] | clear");
     }
   } catch (error) {
     world.sendMessage(PREFIX + "Command failed: " + error);

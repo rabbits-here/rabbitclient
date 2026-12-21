@@ -36,7 +36,10 @@ object AddonTraceImporter {
     data class Result(
         val file: File,
         val summary: ReplaySummary,
-        val warnings: List<String>
+        val warnings: List<String>,
+        /** true = trace ends with `recording_started`, false = clean stop/limit, null = unknown. */
+        val activeAtEnd: Boolean? = null,
+        val lastNote: String? = null
     )
 
     @JvmStatic
@@ -119,6 +122,7 @@ object AddonTraceImporter {
         var skipped = 0
         var lastTicks = 0L
         var lastTimestampUs = 0L
+        var lastEventNote: String? = null
         val summary: ReplaySummary = try {
             ReplayFormat.Writer(target, replayHeader).use { writer ->
                 for (index in 1 until lines.size) {
@@ -135,7 +139,7 @@ object AddonTraceImporter {
                         "entity_spawn" -> ReplayEventType.ENTITY_SPAWN
                         "entity_remove" -> ReplayEventType.ENTITY_DESPAWN
                         "entity_hurt" -> ReplayEventType.ENTITY_STATE
-                        "world" -> ReplayEventType.WORLD_STATE
+                        "world", "weather" -> ReplayEventType.WORLD_STATE
                         "note" -> ReplayEventType.RECORDER_NOTE
                         else -> {
                             skipped++
@@ -155,6 +159,7 @@ object AddonTraceImporter {
                     }
                     if (kind == "break" || kind == "place") payload.addProperty("action", kind)
                     writer.append(ReplayEvent(timestampUs, type, GSON.toJson(payload)))
+                    lastEventNote = if (kind == "note") event.string("note").ifBlank { null } else null
                 }
                 if (writer.eventsWritten == 0) {
                     writer.abort()
@@ -169,7 +174,12 @@ object AddonTraceImporter {
         if (skipped > 0) {
             warnings.add("$skipped trace lines were skipped (unknown or damaged event kind)")
         }
-        return Result(target, summary, warnings)
+        val activeAtEnd = when (lastEventNote) {
+            "recording_started" -> true
+            "recording_stopped", "event_limit_reached" -> false
+            else -> null
+        }
+        return Result(target, summary, warnings, activeAtEnd, lastEventNote)
     }
 
     private fun safeBaseName(displayName: String?): String {

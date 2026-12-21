@@ -29,9 +29,12 @@ Build (JDK 21, Android SDK 36, NDK, ARM64):
 
 Where to find it in the app:
 
+- **Mod Menu → Replay** — dedicated Replay section with the in-game status panel, version
+  check, behavior-pack install/export and a button to open Rabbit Replay Studio.
 - **Mod Menu → Tools → Rabbit Replay** — toggle on to show the floating Replay button, or open
   the Replay Studio from the module entry.
-- **Rabbit Replay Studio** shows engine status, the replay library and the editor.
+- **Rabbit Replay Studio** shows the recorder status panel, compatibility check, engine
+  status, the replay library, add-on install/paste import actions and the editor.
 
 ## Capability matrix
 
@@ -45,7 +48,14 @@ Where to find it in the app:
 | Save editor projects | Implemented | JSON in app files dir; source recording never modified |
 | Deterministic seek (checkpoint + fast-forward) | Implemented | Unit-tested transport; needs a runtime sink |
 | Local recorder storage | Implemented | Bounded queue, monotonic timestamps, size limit |
-| Verified preloader state (menu/HUD hooks) | Implemented | Real probe of existing hooks; used for status text only |
+| Verified preloader state (menu/HUD hooks) | Implemented | Real probe of existing hooks; used for status text only. Local submodule patch is byte-identical to `docs/replay/patches/preloader-hook-state.patch` |
+| Mod Menu Replay section (Flarial-style UI) | Implemented | Real sidebar section in the mod menu with the recorder status panel and pack export action; preserves all existing sections |
+| In-game Replay status panel | Implemented | Script API recorder, active recording (honest no-live-link state), last imported event count and duration, partial-data warning, version check |
+| Behavior-pack install / export | Implemented | Bundled pack assets; writes `RabbitReplayRecorder.mcpack` and tries direct install into `development_behavior_packs` when writable |
+| Paste chat export import | Implemented | Studio can convert pasted `RBR|` / `RBR+|` chat lines without saving a file first |
+| Paged chat export | Implemented | `/scriptevent rbr:export [start] [end]` sends 1-based chunk ranges; full export stays unchanged |
+| Bedrock version compatibility check | Implemented | Studio and Mod Menu check the selected version against 1.21.60 (`@minecraft/server` 1.17.0) |
+| Additional add-on data (weather, world day) | Implemented | Stable `weatherChange` event and `world.getDay()` guarded when present; still partial data |
 | In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified hook for player, entity, block, camera or tick data |
 | In-game playback into a temporary replay world | **Blocked** | No verified native hook |
 | Replay camera injection / input capture | **Blocked** | No verified game camera hook |

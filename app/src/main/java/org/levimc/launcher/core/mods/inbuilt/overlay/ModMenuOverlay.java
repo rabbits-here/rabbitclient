@@ -25,6 +25,7 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.CompoundButton;
@@ -58,7 +59,8 @@ public class ModMenuOverlay {
         MODULES,
         SETTINGS,
         CONFIG,
-        HUD_EDITOR
+        HUD_EDITOR,
+        REPLAY
     }
 
     private final Activity activity;
@@ -85,8 +87,11 @@ public class ModMenuOverlay {
     private ModMenuAdapter adapter;
     private EditText searchInput;
     private ImageButton clearSearchBtn;
-    private TextView navModules, navSettings, navHudEditor;
-    private ImageButton compactNavModules, compactNavSettings, compactNavHudEditor;
+    private TextView navModules, navSettings, navHudEditor, navReplay;
+    private ImageButton compactNavModules, compactNavSettings, compactNavHudEditor, compactNavReplay;
+    private ScrollView replayContainer;
+    private LinearLayout replayContent;
+    private int replayScrollPosition;
     private TextView filterAll, filterFavorites, filterEnabled, filterInbuilt;
     private TextView moduleCountText, emptyStateText;
     private TextView compactFilterSelector, compactModuleCount;
@@ -319,9 +324,13 @@ public class ModMenuOverlay {
         navModules = overlayView.findViewById(R.id.nav_modules);
         navSettings = overlayView.findViewById(R.id.nav_settings);
         navHudEditor = overlayView.findViewById(R.id.nav_hud_editor);
+        navReplay = overlayView.findViewById(R.id.nav_replay);
         compactNavModules = overlayView.findViewById(R.id.nav_modules_compact);
         compactNavSettings = overlayView.findViewById(R.id.nav_settings_compact);
         compactNavHudEditor = overlayView.findViewById(R.id.nav_hud_editor_compact);
+        compactNavReplay = overlayView.findViewById(R.id.nav_replay_compact);
+        replayContainer = overlayView.findViewById(R.id.replay_container);
+        replayContent = overlayView.findViewById(R.id.replay_content);
         filterAll = overlayView.findViewById(R.id.filter_all);
         filterFavorites = overlayView.findViewById(R.id.filter_favorites);
         filterEnabled = overlayView.findViewById(R.id.filter_enabled);
@@ -370,6 +379,12 @@ public class ModMenuOverlay {
         }
         if (compactNavHudEditor != null) {
             compactNavHudEditor.setOnClickListener(v -> enterHudEditorMode(modMenuContainer, hudEditorTools));
+        }
+        if (navReplay != null) {
+            navReplay.setOnClickListener(v -> showReplaySection());
+        }
+        if (compactNavReplay != null) {
+            compactNavReplay.setOnClickListener(v -> showReplaySection());
         }
         
         if (btnHudSave != null) {
@@ -639,6 +654,9 @@ public class ModMenuOverlay {
                 case HUD_EDITOR:
                     enterHudEditorMode(menuContainer, overlayView.findViewById(R.id.hud_editor_tools));
                     break;
+                case REPLAY:
+                    showReplaySection();
+                    break;
                 case MODULES:
                 default:
                     showModulesSection();
@@ -667,6 +685,8 @@ public class ModMenuOverlay {
                 legacyConfigScrollPositions.put(lastConfigModKey,
                         ((ScrollView) content.getChildAt(0)).getScrollY());
             }
+        } else if (activeSection == MenuSection.REPLAY && replayContainer != null) {
+            replayScrollPosition = replayContainer.getScrollY();
         }
     }
 
@@ -685,12 +705,14 @@ public class ModMenuOverlay {
         updateNavigationItem(navModules, compactNavModules, true);
         updateNavigationItem(navSettings, compactNavSettings, false);
         updateNavigationItem(navHudEditor, compactNavHudEditor, false);
+        updateNavigationItem(navReplay, compactNavReplay, false);
         
         if (modulesContainer.getVisibility() != View.VISIBLE) {
             modulesContainer.setVisibility(View.VISIBLE);
             crossfade(modulesContainer);
         }
         settingsContainer.setVisibility(View.GONE);
+        if (replayContainer != null) replayContainer.setVisibility(View.GONE);
         
         if (overlayView != null) {
             View modConfigContainer = overlayView.findViewById(R.id.mod_config_container);
@@ -712,8 +734,10 @@ public class ModMenuOverlay {
         updateNavigationItem(navSettings, compactNavSettings, true);
         updateNavigationItem(navModules, compactNavModules, false);
         updateNavigationItem(navHudEditor, compactNavHudEditor, false);
+        updateNavigationItem(navReplay, compactNavReplay, false);
         
         modulesContainer.setVisibility(View.GONE);
+        if (replayContainer != null) replayContainer.setVisibility(View.GONE);
         if (settingsContainer.getVisibility() != View.VISIBLE) {
             settingsContainer.setVisibility(View.VISIBLE);
             crossfade(settingsContainer);
@@ -753,9 +777,11 @@ public class ModMenuOverlay {
         updateNavigationItem(navModules, compactNavModules, false);
         updateNavigationItem(navSettings, compactNavSettings, false);
         updateNavigationItem(navHudEditor, compactNavHudEditor, false);
+        updateNavigationItem(navReplay, compactNavReplay, false);
         
         modulesContainer.setVisibility(View.GONE);
         settingsContainer.setVisibility(View.GONE);
+        if (replayContainer != null) replayContainer.setVisibility(View.GONE);
         
         if (overlayView != null) {
             View modConfigContainer = overlayView.findViewById(R.id.mod_config_container);
@@ -793,6 +819,50 @@ public class ModMenuOverlay {
                 }
             }
         }
+    }
+
+    private void showReplaySection() {
+        ModMenuDialogs.dismissAll();
+        saveVisibleScrollPosition();
+        if (overlayView != null) RuntimeConfigView.stop(overlayView.findViewById(R.id.mod_config_content));
+        activeSection = MenuSection.REPLAY;
+        updatePageTitle(R.string.replay_nav_title, false);
+        updateNavigationItem(navReplay, compactNavReplay, true);
+        updateNavigationItem(navModules, compactNavModules, false);
+        updateNavigationItem(navSettings, compactNavSettings, false);
+        updateNavigationItem(navHudEditor, compactNavHudEditor, false);
+        modulesContainer.setVisibility(View.GONE);
+        settingsContainer.setVisibility(View.GONE);
+        if (overlayView != null) {
+            View modConfigContainer = overlayView.findViewById(R.id.mod_config_container);
+            View searchContainer = overlayView.findViewById(R.id.search_container);
+            View configHeader = overlayView.findViewById(R.id.config_header);
+            if (modConfigContainer != null) modConfigContainer.setVisibility(View.GONE);
+            if (searchContainer != null) searchContainer.setVisibility(sidebarCollapsed ? View.GONE : View.VISIBLE);
+            if (configHeader != null) configHeader.setVisibility(View.GONE);
+            if (filterBar != null) filterBar.setVisibility(View.GONE);
+            if (compactFilterBar != null) compactFilterBar.setVisibility(View.GONE);
+        }
+        if (replayContainer != null) {
+            if (replayContainer.getVisibility() != View.VISIBLE) {
+                replayContainer.setVisibility(View.VISIBLE);
+                crossfade(replayContainer);
+            }
+            renderReplayPanel();
+            if (restoringLastSection) {
+                int position = replayScrollPosition;
+                replayContainer.post(() -> {
+                    if (overlayView != null && replayContainer != null && activeSection == MenuSection.REPLAY) {
+                        replayContainer.scrollTo(0, position);
+                    }
+                });
+            }
+        }
+    }
+
+    private void renderReplayPanel() {
+        if (overlayView == null || replayContent == null || theme == null || menuContext == null) return;
+        ReplayMenuPanel.render(activity, menuContext, theme, replayContent, this::renderReplayPanel);
     }
 
     private void setupHudEditorDragHandle(View handle, View tools) {
@@ -870,6 +940,7 @@ public class ModMenuOverlay {
         updateNavigationItem(navModules, compactNavModules, false);
         updateNavigationItem(navSettings, compactNavSettings, false);
         updateNavigationItem(navHudEditor, compactNavHudEditor, true);
+        updateNavigationItem(navReplay, compactNavReplay, false);
 
         if (modMenuContainer != null) {
             modMenuContainer.setVisibility(View.GONE);
@@ -1015,9 +1086,11 @@ public class ModMenuOverlay {
         setNavigationMode(navModules, compactNavModules, R.string.mod_menu_modules, compact);
         setNavigationMode(navHudEditor, compactNavHudEditor, R.string.mod_menu_hud_editor, compact);
         setNavigationMode(navSettings, compactNavSettings, R.string.mm_customize, compact);
+        setNavigationMode(navReplay, compactNavReplay, R.string.replay_nav_title, compact);
         updateNavigationItem(navModules, compactNavModules, activeSection == MenuSection.MODULES);
         updateNavigationItem(navSettings, compactNavSettings, activeSection == MenuSection.SETTINGS);
         updateNavigationItem(navHudEditor, compactNavHudEditor, activeSection == MenuSection.HUD_EDITOR);
+        updateNavigationItem(navReplay, compactNavReplay, activeSection == MenuSection.REPLAY);
         if (modsRecycler != null) modsRecycler.setPadding(dp(7), 0, dp(7), dp(40));
         updateMenuGeometry();
     }
@@ -1499,6 +1572,7 @@ public class ModMenuOverlay {
             setNavigationMode(navModules, compactNavModules, R.string.mod_menu_modules, compactMode);
             setNavigationMode(navHudEditor, compactNavHudEditor, R.string.mod_menu_hud_editor, compactMode);
             setNavigationMode(navSettings, compactNavSettings, R.string.mm_customize, compactMode);
+            setNavigationMode(navReplay, compactNavReplay, R.string.replay_nav_title, compactMode);
         }
         if (modsLayoutManager != null) {
             int columns = ModMenuGeometry.columns(Math.max(1, width - dp(sidebarWidth + 24)),
