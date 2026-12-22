@@ -58,6 +58,7 @@ Where to find it in the app:
 | Paged chat export | Implemented | `/scriptevent rbr:export [start] [end]` sends 1-based chunk ranges with `<seq>/<total>` numbers; full export stays unchanged; out-of-order pages and exact duplicate pages are handled on import |
 | Trace content sniffing / SAF import | Implemented | A selected `.txt` file whose content looks like `RBR|` chat or an RBRTRACE1 header is imported as an add-on trace even when the provider gives no useful extension |
 | Phase 3.4 manual device guide | Documented | [`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md); not yet run on a device |
+| Phase 3.7 real device guide | Documented | [`DEVICE_TEST_GUIDE_PHASE3_7.md`](DEVICE_TEST_GUIDE_PHASE3_7.md); prepared without device access, all checks untested |
 | Bedrock version compatibility check | Implemented | Studio and Mod Menu check the selected version against 1.21.60 (`@minecraft/server` 1.17.0) |
 | Additional add-on data (weather, world day) | Implemented | Stable `weatherChange` event and `world.getDay()` guarded when present; still partial data |
 | In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified hook for player, entity, block, camera or tick data |

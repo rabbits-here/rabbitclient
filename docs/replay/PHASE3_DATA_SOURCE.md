@@ -799,3 +799,22 @@ runtime test was performed for Phase 3.6.** Automated JVM and Node results are b
 - Phase 3.6 commit is on `feat/rabbit-replay-core` (not merged into `main`). Device
   behavior in guide checkpoints A1-G4 remains unverified. Native replay recording,
   playback, camera injection and `.flrreplay` playback remain disabled.
+
+## 18. Phase 3.7: real Android and Minecraft validation preparation
+
+Phase 3.7 starts from commit `0a578e3ae10240144fc3f57019e00cb515838689` on
+`feat/rabbit-replay-core`. **No Android device, emulator or Minecraft runtime was
+available in the preparation environment** (`adb` is not installed and no device is
+connected). No real device result is claimed. All Phase 3.7 checkpoints stay `UNTESTED`
+until a tester runs them.
+
+- Testing build: `app/build/outputs/apk/debug/app-debug.apk`, 31,752,675 bytes,
+  SHA-256 `95a4d62e8ac55ee8aaaa2a7c55eeacf8fec94f08ae260f5403c1c31ce0c06f56`.
+- User-executable guide: [`DEVICE_TEST_GUIDE_PHASE3_7.md`](DEVICE_TEST_GUIDE_PHASE3_7.md).
+  It covers Tests 1-5 from the Phase 3.7 request: APK launch and existing features,
+  Replay Studio `.mcpack` export and sharing, Minecraft behavior-pack import and Script
+  API recording, trace import and error cases, and stability/lifecycle/repeated install.
+- The guide includes exact `adb` capture commands, expected messages, a fillable result
+  table, and fields for the actual device, Android and Minecraft versions.
+- No source code changed in this preparation step. Native playback, recording and camera
+  controls remain disabled. The preloader submodule stays untouched and unstaged.
