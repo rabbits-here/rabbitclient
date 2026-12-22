@@ -704,3 +704,98 @@ Minecraft runtime test was performed for Phase 3.5.**
 - Phase 3.5 commit is the commit after `cb25b1c` on `feat/rabbit-replay-core` (not merged
   into `main`). The preloader submodule remains unstaged. Real device behavior is still
   unverified; see section 15.3 and `DEVICE_TEST_GUIDE_PHASE3_4.md`.
+
+## 17. Phase 3.6: replay integration audit and hardening
+
+Phase 3.6 starts from commit `745afb639eab4a7dda9566f0b3add7615622a6dd` on
+`feat/rabbit-replay-core`. It audits the replay integration and fixes the confirmed
+staging, directory-check and tick-validation bugs. **No Android device or Minecraft
+runtime test was performed for Phase 3.6.** Automated JVM and Node results are below.
+
+### 17.1 Bugs found and fixed
+
+1. **Existing staging folder kept stale files.** `ReplayAddonInstaller.installIntoRoot()`
+   reused an existing staging folder and moved its old files into the installed pack. The
+   staging path is now deleted and recreated before copying assets. If staging cleanup
+   fails, the install returns null and never touches the old pack. Tests:
+   `ReplayAddonInstallerTest.existingStagingDirectoryWithObsoleteFilesIsCleaned`,
+   `failedStagingCleanupLeavesOldPackAndReturnsNull`,
+   `corruptedStagingFileNameIsReplacedByDirectory`,
+   `successfulReplacementRemovesStaleFilesFromOldPackAndStaging`.
+2. **Interrupted earlier install left orphan staging/backup folders.** Orphan
+   `.rabbit_replay_bp.old-*` backups are restored to the destination when it is missing,
+   and orphan backups are deleted only after a destination pack exists. Orphan
+   `.rabbit_replay_bp.tmp-*` folders are removed. A backup is still kept when rollback
+   fails. Test: `interruptedPreviousInstallIsRecoveredAndCleaned`,
+   `failedRollbackKeepsBackupWithOldPack`.
+3. **Weak directory checks in the replay library, project store and format writer.**
+   `ReplayLibrary`, `ReplayProjectFiles` and `ReplayFormat.Writer` checked `exists()`
+   instead of `isDirectory`. An existing directory is now accepted and a plain file at the
+   directory path fails with a clear error. Tests:
+   `ReplayLibraryTest.existingDirectoryIsAcceptedAndNonDirectoryIsRejected`,
+   `ReplayProjectStoreTest.existingProjectDirectoryIsAcceptedAndNonDirectoryIsRejected`,
+   `ReplayFormatTest.writerRejectsNonDirectoryParent`.
+4. **Invalid trace ticks and tick rates were silent.** A non-numeric `t` value reused the
+   previous tick without a warning, an oversized tick was clamped without a warning, and
+   an invalid `tickRate` was silently clamped. The importer now warns for each case and
+   keeps every event. Test: `AddonTraceImporterTest.invalidTicksAndTickRateProduceWarnings`.
+5. **Studio import button could open two system pickers on a double tap.** Studio now uses
+   `ReplayActionGate` for the import action. The gate resets on success, cancel, missing
+   result data and launch failure. Tests: `ReplayActionGateTest` and
+   `AddonTraceImporterTest.multipleConsecutiveImportsKeepDistinctCompleteFiles`.
+
+### 17.2 Audits with no code change needed
+
+- **Android 11-15 install and sharing**: the manifest target is SDK 35 and declares no
+  broad storage permissions (`MANAGE_EXTERNAL_STORAGE` and storage read/write are removed
+  with `tools:node="remove"`). Direct install still tries only the two known
+  `development_behavior_packs` paths and only when the folder exists and is writable.
+  Under scoped storage the app's own files folder is normally the only writable place, so
+  the `.mcpack` export and chooser are the reliable fallback. No Minecraft user data is
+  overwritten except the app's own `rabbit_replay_bp` folder inside
+  `development_behavior_packs`, after a staged copy and backup.
+- **FileProvider**: authority is `${applicationId}.fileprovider`, matching
+  `ReplayPackSharing` (`activity.packageName + ".fileprovider"`). The provider has
+  `grantUriPermissions="true"` and `@xml/file_provider_paths` includes
+  `<external-files-path name="external_files" path="."/>`, which covers
+  `replay-addon/RabbitReplayRecorder.mcpack`. The share intent sets `ClipData`,
+  `EXTRA_STREAM`, `EXTRA_TITLE`, MIME `application/octet-stream` and the read grant on
+  both the send intent and the chooser. Real chooser and Minecraft import behavior is
+  still unverified.
+- **Replay Studio lifecycle**: rotation and other config changes are handled by
+  `android:configChanges` in `AndroidManifest.xml`, so the activity is not recreated.
+  `onDestroy` sets `destroyed` and shuts down the single-thread executor; `runIo` and
+  `postUi` drop stale work after destroy, `refreshLibrary` uses a generation guard, and
+  `openClip` callbacks check the selected file. Canceled SAF pickers reset the new import
+  gate. Process-death recreation resets the selected clip and editor, as before.
+- **Mod Menu**: the Replay section uses the same sidebar/compact navigation, scroll
+  container and theme as the other sections. `ModMenuOverlay` saves and restores the
+  Replay scroll position, preserves the modules scroll state across compact mode, and
+  re-renders into the existing panel. `ReplayMenuPanel` calls only real code and keeps the
+  partial-data warning and honest disabled controls.
+- **Importer security and reliability**: missing numbered chunks, conflicting and exact
+  duplicate chunks, out-of-order chunks, corrupted JSON, UTF-8 BOM, oversized input,
+  malformed chat exports, legacy unnumbered exports and repeated imports are covered by
+  existing and new importer tests. Incomplete or damaged traces fail or warn; they are
+  not converted into apparently complete recordings.
+- **Bundled assets**: all three pack files in `app/src/main/assets/replay/rabbit_replay_bp`
+  match `tools/replay-addon/rabbit_replay_bp`. No native Minecraft hook or proprietary
+  binary was modified. The preloader submodule stays untouched and unstaged.
+
+### 17.3 Phase 3.6 test and build results
+
+- Node syntax: `node --check tools/replay-addon/rabbit_replay_bp/scripts/main.js` and
+  `trace.js` passed.
+- Node tests: `test_trace.mjs` passed (`4 events, 6 chat chunks`); `test_main.mjs` passed
+  (**19 tests, 0 failed**); `test_pack.mjs` passed (**3 files**).
+- Asset comparison: `cmp` matched `manifest.json`, `scripts/main.js` and `scripts/trace.js`.
+- Gradle: `./gradlew testDebugUnitTest assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug`
+  — **BUILD SUCCESSFUL** (149 tasks, 11m 6s).
+- Unit tests: **337 tests, 0 failures, 0 errors, 0 skipped** (45 result files; +6
+  `ReplayAddonInstallerTest`, +2 `AddonTraceImporterTest`, +1 each for `ReplayLibraryTest`,
+  `ReplayProjectStoreTest`, `ReplayFormatTest` and `ReplayActionGateTest`).
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (31,752,675 bytes).
+- `git diff --check`: clean.
+- Phase 3.6 commit is on `feat/rabbit-replay-core` (not merged into `main`). Device
+  behavior in guide checkpoints A1-G4 remains unverified. Native replay recording,
+  playback, camera injection and `.flrreplay` playback remain disabled.

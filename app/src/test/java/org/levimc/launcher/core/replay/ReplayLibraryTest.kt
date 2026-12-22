@@ -19,6 +19,23 @@ class ReplayLibraryTest {
         ReplayLibrary(File(temp.root, "replays"), maxBytes)
 
     @Test
+    fun existingDirectoryIsAcceptedAndNonDirectoryIsRejected() {
+        val existing = File(temp.root, "existing-replays")
+        assertTrue(existing.mkdirs())
+        val library = ReplayLibrary(existing)
+        assertTrue(library.directory().isDirectory)
+
+        val notDirectory = File(temp.root, "not-a-replay-dir")
+        notDirectory.writeText("plain file")
+        try {
+            ReplayLibrary(notDirectory)
+            fail("Expected IOException")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Could not create Rabbit replay directory"))
+        }
+    }
+
+    @Test
     fun importsRbrAndFlrreplay() {
         val library = library()
         val rbr = library.importStream("match.rbr", ByteArrayInputStream(byteArrayOf(1, 2, 3)))

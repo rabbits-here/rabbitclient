@@ -407,6 +407,67 @@ class AddonTraceImporterTest {
     }
 
     @Test
+    fun invalidTicksAndTickRateProduceWarnings() {
+        val badRate = header.replace("\"tickRate\":20", "\"tickRate\":0")
+        val rateResult = AddonTraceImporter.convert(
+            badRate + "\n" + """{"t":5,"k":"player","x":0.0,"y":64.0,"z":0.0}""",
+            "badrate.rbrtrace", File(temp.root, "out")
+        )
+        assertEquals(1, rateResult.warnings.size)
+        assertTrue(rateResult.warnings[0].contains("tick rate was invalid"))
+        // Clamped to 1 tick per second: tick 5 = 5,000,000 microseconds.
+        assertEquals(5_000_000L, ReplayFormat.readRecording(rateResult.file).events[0].timestampUs)
+
+        val nonIntegerRate = header.replace("\"tickRate\":20", "\"tickRate\":20.5")
+        val nonIntegerResult = AddonTraceImporter.convert(
+            nonIntegerRate + "\n" + """{"t":2,"k":"player","x":0.0,"y":64.0,"z":0.0}""",
+            "fraction.rbrtrace", File(temp.root, "out")
+        )
+        assertTrue(nonIntegerResult.warnings.any { it.contains("tick rate was invalid") })
+
+        val ticks = AddonTraceImporter.convert(
+            trace(
+                """{"t":10,"k":"player","x":0.0,"y":64.0,"z":0.0}""",
+                """{"t":"abc","k":"player","x":1.0,"y":64.0,"z":0.0}""",
+                """{"t":null,"k":"player","x":2.0,"y":64.0,"z":0.0}""",
+                """{"t":2000000000,"k":"player","x":3.0,"y":64.0,"z":0.0}"""
+            ),
+            "ticks.rbrtrace", File(temp.root, "out")
+        )
+        assertTrue(ticks.warnings.any { it.contains("2 event tick value(s) were not valid numbers") })
+        assertTrue(ticks.warnings.any { it.contains("1 event tick(s) exceeded the maximum supported tick") })
+        val events = ReplayFormat.readRecording(ticks.file).events
+        // Invalid ticks reuse tick 10; the oversized tick clamps to MAX_TICKS at 20 ticks/second.
+        assertEquals(500_000L, events[0].timestampUs)
+        assertEquals(500_000L, events[1].timestampUs)
+        assertEquals(500_000L, events[2].timestampUs)
+        assertEquals(1_000_000_000L * 50_000L, events[3].timestampUs)
+    }
+
+    @Test
+    fun multipleConsecutiveImportsKeepDistinctCompleteFiles() {
+        val directory = File(temp.root, "out")
+        val text = trace(
+            """{"t":0,"k":"note","note":"recording_started"}""",
+            """{"t":2,"k":"player","x":0.0,"y":64.0,"z":0.0}""",
+            """{"t":4,"k":"note","note":"recording_stopped"}"""
+        )
+        val names = ArrayList<String>()
+        repeat(3) {
+            val result = AddonTraceImporter.convert(text, "run.rbrtrace", directory)
+            assertEquals(3, result.summary.eventCount)
+            assertEquals(false, result.activeAtEnd)
+            names.add(result.file.name)
+        }
+        assertEquals(listOf("run.rbr", "run (1).rbr", "run (2).rbr"), names)
+        val library = ReplayLibrary(directory)
+        assertEquals(3, library.list().size)
+        for (clip in library.list()) {
+            assertEquals(3, ReplayFormat.readRecording(clip.file).events.size)
+        }
+    }
+
+    @Test
     fun traceNameDetectionAndTickRate() {
         assertTrue(AddonTraceImporter.isTraceName("run.RBRTRACE"))
         assertTrue(AddonTraceImporter.isTraceName("run.rbrtrace"))

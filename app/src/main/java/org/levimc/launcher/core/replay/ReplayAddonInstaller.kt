@@ -23,6 +23,8 @@ object ReplayAddonInstaller {
     const val PACK_FOLDER = "rabbit_replay_bp"
     const val MCPACK_NAME = "RabbitReplayRecorder.mcpack"
     private val PACK_FILES = listOf("manifest.json", "scripts/main.js", "scripts/trace.js")
+    private const val TEMP_PREFIX = ".rabbit_replay_bp.tmp-"
+    private const val BACKUP_PREFIX = ".rabbit_replay_bp.old-"
     private val DEFAULT_ROOTS = listOf(
         File("/storage/emulated/0/Android/data/com.mojang.minecraftpe/files/games/com.mojang/development_behavior_packs"),
         File("/storage/emulated/0/games/com.mojang/development_behavior_packs")
@@ -124,28 +126,92 @@ object ReplayAddonInstaller {
         )
     }
 
+    /** Deletes a file or folder tree. Returns true when the path no longer exists. */
+    internal fun deleteTree(file: File): Boolean {
+        if (!file.exists()) return true
+        if (file.isDirectory && !java.nio.file.Files.isSymbolicLink(file.toPath())) {
+            val children = file.listFiles() ?: return false
+            for (child in children) {
+                if (!deleteTree(child)) return false
+            }
+        }
+        return file.delete() || !file.exists()
+    }
+
+    /**
+     * Restores an old pack left in a backup folder by an interrupted earlier run. Orphan
+     * backups are removed only after a destination pack exists, so the only copy is never lost.
+     */
+    private fun recoverOrphanBackup(
+        root: File,
+        destination: File,
+        activeBackup: File,
+        rename: (File, File) -> Boolean
+    ) {
+        val files = root.listFiles() ?: return
+        val orphans = files.filter {
+            it.name.startsWith(BACKUP_PREFIX) &&
+                it.absoluteFile != activeBackup.absoluteFile &&
+                it.isDirectory
+        }
+        if (orphans.isEmpty()) return
+        if (!destination.exists()) {
+            for (candidate in orphans.sortedByDescending { it.lastModified() }) {
+                if (rename(candidate, destination)) break
+            }
+        }
+        if (destination.exists()) {
+            for (candidate in orphans) {
+                if (candidate.exists()) deleteTree(candidate)
+            }
+        }
+    }
+
+    /** Removes leftover staging folders from interrupted earlier runs. */
+    private fun cleanupOrphanStaging(
+        root: File,
+        activeStaging: File,
+        removeTree: (File) -> Boolean
+    ) {
+        val files = root.listFiles() ?: return
+        for (file in files) {
+            if (file.name.startsWith(TEMP_PREFIX) &&
+                file.absoluteFile != activeStaging.absoluteFile) {
+                removeTree(file)
+            }
+        }
+    }
+
     /**
      * Installs [assets] into [root]/[PACK_FOLDER] using a staging folder and a backup.
      *
      * Returns the installed folder, or null when the install failed. On failure, an old pack
-     * is restored before returning. [staging] may already exist as a directory (for example
-     * after an interrupted run); it is reused, not rejected because mkdirs() returns false.
-     * [backup] and [rename] exist so tests can force a late swap failure.
+     * is restored before returning. Any existing staging folder (including one left by an
+     * interrupted run or replaced by a plain file) is deleted and recreated before copying,
+     * so stale files can never enter the installed pack. If staging cleanup fails, the
+     * install stops without touching the old pack. [backup], [rename] and [removeTree] exist
+     * so tests can force late failures.
      */
     internal fun installIntoRoot(
         root: File,
         assets: Map<String, ByteArray>,
         staging: File = File(root, ".$PACK_FOLDER.tmp-${System.nanoTime()}"),
         backup: File = File(root, ".$PACK_FOLDER.old-${System.nanoTime()}"),
-        rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+        rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
+        removeTree: (File) -> Boolean = { deleteTree(it) }
     ): File? {
         if (!root.isDirectory || !root.canWrite()) return null
         val destination = File(root, PACK_FOLDER)
+        recoverOrphanBackup(root, destination, backup, rename)
+        cleanupOrphanStaging(root, staging, removeTree)
+        // Always clean the staging path before copying. Reusing it would move stale files
+        // from an interrupted or corrupted run into the installed pack.
+        if (staging.exists() && (!removeTree(staging) || staging.exists())) return null
+        if (!staging.mkdirs() && !staging.isDirectory) return null
+
         var movedOld = false
         var installed = false
         try {
-            // An existing staging directory is valid. Only try mkdirs() when it is not a folder.
-            if (!staging.isDirectory && !staging.mkdirs() && !staging.isDirectory) return null
             for (relative in PACK_FILES) {
                 val bytes = assets[relative]
                     ?: throw IOException("Missing bundled add-on asset: $relative")

@@ -118,7 +118,7 @@ object ReplayFormat {
                 throw ReplayFormatException("Replay file must end with .${ReplayConstants.EXT_RBR}")
             }
             val parent = target.parentFile
-            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
                 throw IOException("Could not create replay directory: ${parent.path}")
             }
             if (partial.exists() && !partial.delete()) {

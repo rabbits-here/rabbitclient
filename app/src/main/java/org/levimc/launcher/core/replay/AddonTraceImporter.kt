@@ -210,12 +210,28 @@ object AddonTraceImporter {
             throw AddonTraceException("Not a Rabbit add-on trace (missing $MAGIC header)")
         }
 
-        val tickRate = (header.number("tickRate")?.toInt() ?: DEFAULT_TICK_RATE).coerceIn(1, 1000)
-        val tickUs = 1_000_000L / tickRate
         val warnings = ArrayList<String>()
-        if (tickRate != DEFAULT_TICK_RATE) {
-            warnings.add("Trace tick rate is $tickRate; timestamps use that tick rate")
+        val tickRateValue = header.get("tickRate")
+        val rawTickRate = header.number("tickRate")
+        val tickRate: Int = when {
+            tickRateValue == null -> DEFAULT_TICK_RATE
+            rawTickRate != null && rawTickRate.isFinite() &&
+                rawTickRate >= 1.0 && rawTickRate <= 1000.0 &&
+                rawTickRate == rawTickRate.toInt().toDouble() -> {
+                val value = rawTickRate.toInt()
+                if (value != DEFAULT_TICK_RATE) {
+                    warnings.add("Trace tick rate is $value; timestamps use that tick rate")
+                }
+                value
+            }
+            else -> {
+                val clamped = (rawTickRate?.takeIf { it.isFinite() }?.toInt() ?: DEFAULT_TICK_RATE)
+                    .coerceIn(1, 1000)
+                warnings.add("Trace tick rate was invalid and was clamped to $clamped")
+                clamped
+            }
         }
+        val tickUs = 1_000_000L / tickRate
 
         val addonVersion = header.string("addonVersion")
         val moduleVersion = header.string("moduleVersion")
@@ -243,6 +259,8 @@ object AddonTraceImporter {
 
         var skipped = 0
         var clampedTicks = 0
+        var invalidTicks = 0
+        var oversizedTicks = 0
         var lastTicks = 0L
         var lastTimestampUs = 0L
         var lastEventNote: String? = null
@@ -271,11 +289,25 @@ object AddonTraceImporter {
                             continue
                         }
                     }
-                    val rawTick = event.number("t")?.toLong()
-                    val ticks = (rawTick ?: lastTicks).coerceAtLeast(0L)
+                    val tickValue = event.get("t")
+                    val rawTickNumber = event.number("t")
+                    val rawTick = rawTickNumber?.takeIf { it.isFinite() }?.toLong()
+                    if (tickValue != null && (rawTickNumber == null || !rawTickNumber.isFinite())) {
+                        invalidTicks++
+                    }
+                    var ticks = if (tickValue != null && rawTick == null) {
+                        lastTicks
+                    } else {
+                        (rawTick ?: lastTicks).coerceAtLeast(0L)
+                    }
                     if (rawTick != null && (rawTick < 0L || ticks < lastTicks)) clampedTicks++
-                    lastTicks = maxOf(lastTicks, ticks)
-                    var timestampUs = if (ticks > MAX_TICKS) Long.MAX_VALUE / 2 else ticks * tickUs
+                    if (ticks > MAX_TICKS) {
+                        oversizedTicks++
+                        ticks = MAX_TICKS
+                    }
+                    if (ticks < lastTicks) ticks = lastTicks
+                    lastTicks = ticks
+                    var timestampUs = ticks * tickUs
                     if (timestampUs < lastTimestampUs) timestampUs = lastTimestampUs
                     lastTimestampUs = timestampUs
 
@@ -305,8 +337,14 @@ object AddonTraceImporter {
         if (skipped > 0) {
             warnings.add("$skipped trace lines were skipped (unknown or damaged event kind)")
         }
+        if (invalidTicks > 0) {
+            warnings.add("$invalidTicks event tick value(s) were not valid numbers; the previous tick was used")
+        }
         if (clampedTicks > 0) {
             warnings.add("$clampedTicks event tick(s) were negative or out of order; timestamps were clamped to keep event order")
+        }
+        if (oversizedTicks > 0) {
+            warnings.add("$oversizedTicks event tick(s) exceeded the maximum supported tick and were clamped")
         }
         val activeAtEnd = when (lastEventNote) {
             "recording_started" -> true

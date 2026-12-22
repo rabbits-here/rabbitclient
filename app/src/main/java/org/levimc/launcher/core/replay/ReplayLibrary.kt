@@ -14,7 +14,7 @@ class ReplayLibrary(
     private val maxFileBytes: Long = ReplayConstants.MAX_REPLAY_FILE_BYTES
 ) {
     init {
-        if (!directory.exists() && !directory.mkdirs()) {
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
             throw IOException("Could not create Rabbit replay directory")
         }
     }

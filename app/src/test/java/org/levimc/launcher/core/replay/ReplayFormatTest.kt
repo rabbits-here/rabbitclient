@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 import java.util.zip.CRC32
@@ -51,6 +52,18 @@ class ReplayFormatTest {
         assertEquals(1, recording.checkpoints.size)
         assertEquals(2, recording.checkpoints[0].eventIndex)
         assertEquals("{\"snapshot\":\"two-events\"}", recording.checkpoints[0].snapshot)
+    }
+
+    @Test
+    fun writerRejectsNonDirectoryParent() {
+        val parent = File(temp.root, "not-a-folder")
+        parent.writeText("plain file")
+        try {
+            ReplayFormat.Writer(File(parent, "clip.rbr"), header)
+            fail("Expected IOException")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Could not create replay directory"))
+        }
     }
 
     @Test

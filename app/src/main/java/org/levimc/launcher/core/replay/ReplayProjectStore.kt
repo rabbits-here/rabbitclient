@@ -17,7 +17,7 @@ class ReplayProjectFiles(private val directory: File) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
     init {
-        if (!directory.exists() && !directory.mkdirs()) {
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
             throw IOException("Could not create replay project directory")
         }
     }

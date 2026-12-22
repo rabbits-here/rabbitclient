@@ -22,6 +22,23 @@ class ReplayProjectStoreTest {
     private val keyB = CameraKeyframe(1000L, 10.0, 65.0, 5.0, 0.0, 10.0, 80.0, CameraInterpolation.SMOOTHSTEP)
 
     @Test
+    fun existingProjectDirectoryIsAcceptedAndNonDirectoryIsRejected() {
+        val existing = File(temp.root, "existing-projects")
+        assertTrue(existing.mkdirs())
+        val files = ReplayProjectFiles(existing)
+        assertTrue(files.save(ReplayProject(title = "Keep", sourceReplayName = "a.rbr")).isFile)
+
+        val notDirectory = File(temp.root, "not-a-project-dir")
+        notDirectory.writeText("plain file")
+        try {
+            ReplayProjectFiles(notDirectory)
+            fail("Expected IOException")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Could not create replay project directory"))
+        }
+    }
+
+    @Test
     fun savesAndLoadsProjectSeparatelyFromRecording() {
         val store = store()
         val project = ReplayProject(

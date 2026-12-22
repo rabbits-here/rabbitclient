@@ -34,6 +34,7 @@ import org.levimc.launcher.core.replay.CameraInterpolation;
 import org.levimc.launcher.core.replay.CameraKeyframe;
 import org.levimc.launcher.core.replay.CameraPose;
 import org.levimc.launcher.core.replay.ReplayCameraPath;
+import org.levimc.launcher.core.replay.ReplayActionGate;
 import org.levimc.launcher.core.replay.ReplayAddonInstaller;
 import org.levimc.launcher.core.replay.ReplayCapabilities;
 import org.levimc.launcher.core.replay.ReplayCatalog;
@@ -84,6 +85,7 @@ public final class ReplayStudioActivity extends BaseActivity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final AtomicBoolean packExportInFlight = new AtomicBoolean(false);
+    private final ReplayActionGate importGate = new ReplayActionGate();
     private volatile boolean destroyed;
     private ReplayCatalog catalog;
     private ReplayProjectStore projectStore;
@@ -151,6 +153,8 @@ public final class ReplayStudioActivity extends BaseActivity {
         font = ResourcesCompat.getFont(this, R.font.misans);
         resolveColors();
         importLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            // Reset on every result, including a canceled picker, so the button never stays locked.
+            importGate.finish();
             if (result.getResultCode() != RESULT_OK || result.getData() == null
                     || result.getData().getData() == null) {
                 return;
@@ -838,6 +842,8 @@ public final class ReplayStudioActivity extends BaseActivity {
     // ------------------------------------------------------------------ library actions
 
     private void startImport() {
+        // Ignore a second tap while the system picker is already open.
+        if (!importGate.tryStart()) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -848,6 +854,7 @@ public final class ReplayStudioActivity extends BaseActivity {
         try {
             importLauncher.launch(intent);
         } catch (Exception error) {
+            importGate.finish();
             toast(getString(R.string.replay_import_failed, message(error)));
         }
     }
