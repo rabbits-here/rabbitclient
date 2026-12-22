@@ -649,3 +649,58 @@ Blocked:
 - Manual device guide: [`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md).
 - Phase 3.4 commit is the commit after `c651139` on `feat/rabbit-replay-core` (not merged
   into `main`). The preloader submodule remains unstaged.
+
+## 16. Phase 3.5: fix verified replay integration bugs
+
+Phase 3.5 fixes the confirmed install bug in `ReplayAddonInstaller.kt` and adds regression
+tests. It starts from commit `cb25b1c` on `feat/rabbit-replay-core`. **No Android device or
+Minecraft runtime test was performed for Phase 3.5.**
+
+### 16.1 Fixes
+
+- **Staging and scripts directory checks**: `File.mkdirs()` returns false when a directory
+  already exists. `installIntoRoot()` now checks `isDirectory` before `mkdirs()` for the
+  staging folder and each pack file's parent folder. An existing staging folder is reused,
+  and a missing `scripts/` folder is created. `exportMcpack()` and the trace importer's
+  output directory use the same safe check.
+- **Importer BOM and oversized chunks**: `extractText()` now strips a leading UTF-8 BOM so
+  a raw trace with a BOM reaches the header parser. Added tests for invalid chunk numbers,
+  chunk counts over `MAX_CHAT_CHUNKS`, conflicting export totals, conflicting
+  start/continuation duplicates, numbered continuations without a start, oversized raw and
+  chat traces, and an existing replay directory. No new importer parser bug was found beyond
+  the BOM case; the new tests lock in the existing rejection paths.
+- **ReplayPackSharing.kt audit**: FileProvider authority is `activity.packageName +
+  ".fileprovider"`, matching `${applicationId}.fileprovider` in `AndroidManifest.xml` with
+  `grantUriPermissions="true"`. `<external-files-path name="external_files" path="."/>`
+  covers the exported `replay-addon/RabbitReplayRecorder.mcpack`. The intent sets
+  `ClipData`, `EXTRA_STREAM`, `EXTRA_TITLE`, MIME type `application/octet-stream`, and
+  `FLAG_GRANT_READ_URI_PERMISSION` on both the send intent and the chooser. No change was
+  needed; real chooser grants still need device testing (D2, D5).
+- **ReplayMenuPanel.java audit**: export runs on a named background thread with the
+  application context. The UI callback is posted to the main `Handler` and checks
+  `isFinishing()` / `isDestroyed()` before showing a toast, re-rendering or sharing. A
+  static `AtomicBoolean` blocks double taps, and the flag resets on every callback path. No
+  new lifecycle or thread bug was found; real lifecycle and double-tap behavior still need
+  device testing (C10, D1, D2).
+- **Mod Menu and Flarial**: no Mod Menu or Flarial module code changed in Phase 3.5.
+
+### 16.2 Tests and build results
+
+- New `ReplayAddonInstallerTest.kt` (6 tests): existing staging folder accepted; missing
+  `scripts/` created; existing pack replaced and stale files removed; failed swap restores
+  the old pack; failed install keeps the exported `.mcpack` with correct ZIP root files;
+  second install root is used when the first fails.
+- New `AddonTraceImporterTest` tests (2): malformed/conflicting/oversized chunk inputs and
+  BOM plus existing output directory.
+- Node checks: syntax passed; `test_trace.mjs` passed; `test_main.mjs` passed (19 tests);
+  `test_pack.mjs` passed (3 files).
+- Bundled pack assets: `cmp` matched for `manifest.json`, `scripts/main.js` and
+  `scripts/trace.js`.
+- Gradle: `./gradlew testDebugUnitTest assembleDebug --no-daemon -x uploadCrashlyticsMappingFileDebug`
+  — **BUILD SUCCESSFUL** (149 tasks, 10m 49s).
+- Unit tests: **325 tests, 0 failures, 0 errors, 0 skipped** (44 result files).
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (31,750,707 bytes).
+- `git diff --check`: clean.
+- Phase 3.5 commit is the commit after `cb25b1c` on `feat/rabbit-replay-core` (not merged
+  into `main`). The preloader submodule remains unstaged. Real device behavior is still
+  unverified; see section 15.3 and `DEVICE_TEST_GUIDE_PHASE3_4.md`.

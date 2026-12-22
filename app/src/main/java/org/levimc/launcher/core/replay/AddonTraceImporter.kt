@@ -69,7 +69,9 @@ object AddonTraceImporter {
      */
     @JvmStatic
     fun extractText(raw: String): String {
-        val trimmed = raw.trim()
+        // A UTF-8 BOM is accepted by looksLikeTraceContent(); strip it here too so a file
+        // with a BOM reaches the trace parser instead of failing as a non-JSON header.
+        val trimmed = raw.removePrefix("\uFEFF").trim()
         if (trimmed.startsWith("{")) return trimmed
         if (!raw.contains(CHAT_PREFIX) && !raw.contains(CHAT_CONT_PREFIX)) return trimmed
         val chunks = TreeMap<Int, ChatChunk>()
@@ -232,7 +234,8 @@ object AddonTraceImporter {
                 "tick-accurate state." + if (sourceInfo.isEmpty()) "" else " Source: $sourceInfo."
         )
 
-        if (!directory.exists() && !directory.mkdirs()) {
+        // File.mkdirs() returns false when the directory already exists. Check isDirectory.
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
             throw IOException("Could not create replay directory")
         }
         val base = safeBaseName(displayName)

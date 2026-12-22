@@ -329,6 +329,84 @@ class AddonTraceImporterTest {
     }
 
     @Test
+    fun rejectsMalformedAndOversizedChunkInputs() {
+        for (bad in listOf(
+            "RBR|0/2|a",
+            "RBR|3/2|a",
+            "RBR|1/0|a",
+            "RBR|1/100001|a",
+            "RBR|99999999999999999999/2|a"
+        )) {
+            try {
+                AddonTraceImporter.extractText(bad)
+                fail("Expected invalid chunk number error for $bad")
+            } catch (error: IOException) {
+                assertTrue(error.message!!.contains("Invalid chat chunk number"))
+            }
+        }
+        try {
+            AddonTraceImporter.extractText("RBR|1/2|a\nRBR|2/3|b")
+            fail("Expected different export totals error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("different exports"))
+        }
+        try {
+            AddonTraceImporter.extractText("RBR|1/1|a\nRBR+|1/1|a")
+            fail("Expected conflicting start/continuation duplicate error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Duplicate chat chunk 1 has different data"))
+        }
+        try {
+            AddonTraceImporter.extractText("RBR+|1/2|abc\nRBR|2/2|def")
+            fail("Expected missing start of trace line error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("missing the start of a trace line"))
+        }
+
+        val oversizedTrace = "{" + "x".repeat(AddonTraceImporter.MAX_TRACE_CHARS)
+        try {
+            AddonTraceImporter.convert(oversizedTrace, "big.rbrtrace", File(temp.root, "out"))
+            fail("Expected oversized trace error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("too large"))
+        }
+        val oversizedChat = "RBR|1/1|" + "x".repeat(AddonTraceImporter.MAX_TRACE_CHARS + 1)
+        try {
+            AddonTraceImporter.convert(oversizedChat, "big-chat.rbrtrace", File(temp.root, "out"))
+            fail("Expected oversized chat trace error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("too large"))
+        }
+    }
+
+    @Test
+    fun acceptsBomAndExistingReplayDirectory() {
+        val directory = File(temp.root, "existing-out")
+        assertTrue(directory.mkdirs())
+        val result = AddonTraceImporter.convert(
+            "\uFEFF" + trace("""{"t":0,"k":"player","x":0.0,"y":64.0,"z":0.0}"""),
+            "bom.rbrtrace",
+            directory
+        )
+        assertEquals(1, result.summary.eventCount)
+        assertTrue(result.file.isFile)
+        assertEquals(directory.canonicalFile, result.file.parentFile.canonicalFile)
+
+        val notDirectory = File(temp.root, "not-a-directory")
+        notDirectory.writeText("plain file")
+        try {
+            AddonTraceImporter.convert(
+                trace("""{"t":0,"k":"player","x":0.0,"y":64.0,"z":0.0}"""),
+                "bad-dir.rbrtrace",
+                notDirectory
+            )
+            fail("Expected directory creation error")
+        } catch (error: IOException) {
+            assertTrue(error.message!!.contains("Could not create replay directory"))
+        }
+    }
+
+    @Test
     fun traceNameDetectionAndTickRate() {
         assertTrue(AddonTraceImporter.isTraceName("run.RBRTRACE"))
         assertTrue(AddonTraceImporter.isTraceName("run.rbrtrace"))

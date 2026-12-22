@@ -23,6 +23,10 @@ object ReplayAddonInstaller {
     const val PACK_FOLDER = "rabbit_replay_bp"
     const val MCPACK_NAME = "RabbitReplayRecorder.mcpack"
     private val PACK_FILES = listOf("manifest.json", "scripts/main.js", "scripts/trace.js")
+    private val DEFAULT_ROOTS = listOf(
+        File("/storage/emulated/0/Android/data/com.mojang.minecraftpe/files/games/com.mojang/development_behavior_packs"),
+        File("/storage/emulated/0/games/com.mojang/development_behavior_packs")
+    )
 
     data class InstallResult(
         val installed: Boolean,
@@ -35,20 +39,32 @@ object ReplayAddonInstaller {
     fun exportedDirectory(context: Context): File =
         File(context.getExternalFilesDir("replay-addon") ?: File(context.filesDir, "replay-addon"), "")
 
+    private fun packFiles(context: Context): Map<String, ByteArray> =
+        PACK_FILES.associateWith { relative ->
+            context.assets.open("$ASSET_ROOT/$relative").use { it.readBytes() }
+        }
+
     @JvmStatic
     @Throws(IOException::class)
-    fun exportMcpack(context: Context): File {
-        val directory = exportedDirectory(context)
-        if (!directory.exists() && !directory.mkdirs()) {
+    fun exportMcpack(context: Context): File =
+        exportMcpack(exportedDirectory(context), packFiles(context))
+
+    /**
+     * Pure export path used by unit tests. [assets] maps each pack-relative path to its bytes.
+     */
+    @Throws(IOException::class)
+    internal fun exportMcpack(directory: File, assets: Map<String, ByteArray>): File {
+        // File.mkdirs() returns false when the directory already exists. Check isDirectory.
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
             throw IOException("Could not create add-on export directory")
         }
         val target = File(directory, MCPACK_NAME)
         val temp = File(directory, ".$MCPACK_NAME.tmp")
-        val assets = context.assets
         try {
             ZipOutputStream(FileOutputStream(temp)).use { zip ->
                 for (relative in PACK_FILES) {
-                    val bytes = assets.open("$ASSET_ROOT/$relative").use { it.readBytes() }
+                    val bytes = assets[relative]
+                        ?: throw IOException("Missing bundled add-on asset: $relative")
                     val entry = ZipEntry(relative)
                     entry.time = 0L
                     zip.putNextEntry(entry)
@@ -64,8 +80,6 @@ object ReplayAddonInstaller {
             } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-        } catch (error: IOException) {
-            throw error
         } finally {
             temp.delete()
         }
@@ -74,36 +88,24 @@ object ReplayAddonInstaller {
 
     @JvmStatic
     fun installOrExport(context: Context): InstallResult {
-        val mcpack = exportMcpack(context)
-        val roots = listOf(
-            File("/storage/emulated/0/Android/data/com.mojang.minecraftpe/files/games/com.mojang/development_behavior_packs"),
-            File("/storage/emulated/0/games/com.mojang/development_behavior_packs")
-        )
+        val assets = packFiles(context)
+        val mcpack = exportMcpack(exportedDirectory(context), assets)
         ReplayRecorderStatusStore.recordPackExport(context, mcpack.absolutePath)
+        return installOrExport(mcpack, DEFAULT_ROOTS, assets)
+    }
+
+    /**
+     * Pure install-or-export path used by unit tests. [mcpack] is the already exported file
+     * and must stay available when every install root fails.
+     */
+    internal fun installOrExport(
+        mcpack: File,
+        roots: List<File>,
+        assets: Map<String, ByteArray>
+    ): InstallResult {
         for (root in roots) {
-            val staging = File(root, ".$PACK_FOLDER.tmp-${System.nanoTime()}")
-            val backup = File(root, ".$PACK_FOLDER.old-${System.nanoTime()}")
-            val destination = File(root, PACK_FOLDER)
-            var movedOld = false
-            var installed = false
-            try {
-                if (!root.isDirectory || !root.canWrite()) continue
-                if (!staging.mkdirs()) continue
-                for (relative in PACK_FILES) {
-                    val bytes = context.assets.open("$ASSET_ROOT/$relative").use { it.readBytes() }
-                    val output = File(staging, relative)
-                    if (output.parentFile?.mkdirs() == false) throw IOException("Could not create pack folder")
-                    output.writeBytes(bytes)
-                }
-                if (destination.exists()) {
-                    if (!destination.renameTo(backup)) throw IOException("Could not replace the old pack")
-                    movedOld = true
-                }
-                if (!staging.renameTo(destination)) {
-                    throw IOException("Could not install the staged pack")
-                }
-                installed = true
-                if (movedOld && backup.exists()) backup.deleteRecursively()
+            val destination = installIntoRoot(root, assets)
+            if (destination != null) {
                 val path = destination.absolutePath
                 return InstallResult(
                     installed = true,
@@ -111,15 +113,6 @@ object ReplayAddonInstaller {
                     mcpack = mcpack,
                     message = "Behavior pack installed to $path. Enable it for the world and turn cheats on."
                 )
-            } catch (_: Exception) {
-                // Restore the previous pack before trying the next known folder.
-                if (movedOld && !destination.exists()) backup.renameTo(destination)
-            } finally {
-                if (staging.exists()) staging.deleteRecursively()
-                // Never delete the only copy of the old pack when a rollback failed.
-                if (backup.exists() && (installed || !movedOld || destination.exists())) {
-                    backup.deleteRecursively()
-                }
             }
         }
         return InstallResult(
@@ -129,5 +122,61 @@ object ReplayAddonInstaller {
             message = "Could not write into Minecraft's data folder. Exported $MCPACK_NAME. " +
                 "Open it with Minecraft or copy it into development_behavior_packs."
         )
+    }
+
+    /**
+     * Installs [assets] into [root]/[PACK_FOLDER] using a staging folder and a backup.
+     *
+     * Returns the installed folder, or null when the install failed. On failure, an old pack
+     * is restored before returning. [staging] may already exist as a directory (for example
+     * after an interrupted run); it is reused, not rejected because mkdirs() returns false.
+     * [backup] and [rename] exist so tests can force a late swap failure.
+     */
+    internal fun installIntoRoot(
+        root: File,
+        assets: Map<String, ByteArray>,
+        staging: File = File(root, ".$PACK_FOLDER.tmp-${System.nanoTime()}"),
+        backup: File = File(root, ".$PACK_FOLDER.old-${System.nanoTime()}"),
+        rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+    ): File? {
+        if (!root.isDirectory || !root.canWrite()) return null
+        val destination = File(root, PACK_FOLDER)
+        var movedOld = false
+        var installed = false
+        try {
+            // An existing staging directory is valid. Only try mkdirs() when it is not a folder.
+            if (!staging.isDirectory && !staging.mkdirs() && !staging.isDirectory) return null
+            for (relative in PACK_FILES) {
+                val bytes = assets[relative]
+                    ?: throw IOException("Missing bundled add-on asset: $relative")
+                val output = File(staging, relative)
+                val parent = output.parentFile
+                // Existing scripts/ folders return false from mkdirs(), so check isDirectory.
+                if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+                    throw IOException("Could not create pack folder")
+                }
+                output.writeBytes(bytes)
+            }
+            if (destination.exists()) {
+                if (!rename(destination, backup)) throw IOException("Could not replace the old pack")
+                movedOld = true
+            }
+            if (!rename(staging, destination)) {
+                throw IOException("Could not install the staged pack")
+            }
+            installed = true
+            if (movedOld && backup.exists()) backup.deleteRecursively()
+            return destination
+        } catch (_: Exception) {
+            // Restore the previous pack before returning or trying the next root.
+            if (movedOld && !destination.exists()) rename(backup, destination)
+            return null
+        } finally {
+            if (staging.exists()) staging.deleteRecursively()
+            // Never delete the only copy of the old pack when a rollback failed.
+            if (backup.exists() && (installed || !movedOld || destination.exists())) {
+                backup.deleteRecursively()
+            }
+        }
     }
 }
