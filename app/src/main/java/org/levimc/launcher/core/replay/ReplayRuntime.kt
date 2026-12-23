@@ -59,9 +59,10 @@ class UnavailableReplayRuntime(
 
 object ReplayRuntimeProvider {
     const val UNAVAILABLE_DETAIL: String =
-        "Recording and playback need a native ReplayCore hook into Minecraft. " +
-            "This Rabbit Client build has no verified hook, so the replay library and the camera " +
-            "path editor work, but no real in-game recording or playback can start."
+        "The native ReplayCore recording and playback need a verified hook into Minecraft that " +
+            "this build does not have. The replay library, camera editor/timeline preview, Script API " +
+            "recorder pack and Rabbit Replay Player behavior pack work instead; play recordings " +
+            "in Minecraft with the Script API pack."
 
     /**
      * Returns the replay runtime for this build. Always the honest unavailable runtime until a

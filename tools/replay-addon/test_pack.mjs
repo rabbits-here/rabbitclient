@@ -20,7 +20,7 @@ const assetManifest = JSON.parse(fs.readFileSync(path.join(assetDir, "manifest.j
 assert.deepEqual(assetManifest, manifest, "bundled manifest must match tools/replay-addon manifest");
 assert.equal(manifest.format_version, 2);
 assert.equal(manifest.header.min_engine_version.join("."), "1.21.60");
-assert.deepEqual(manifest.header.version, [1, 0, 0], "pack version must match trace.js ADDON_VERSION");
+assert.deepEqual(manifest.header.version, [1, 1, 0], "pack version must match trace.js ADDON_VERSION");
 assert.equal(Trace.ADDON_VERSION, manifest.header.version.join("."));
 
 assert.equal(manifest.dependencies.length, 1);
@@ -47,6 +47,8 @@ const expectedFiles = [
   "manifest.json",
   "scripts/main.js",
   "scripts/trace.js",
+  "scripts/playback.js",
+  "scripts/playback_data.js",
 ];
 for (const relative of expectedFiles) {
   const source = path.join(sourceDir, relative);
@@ -62,6 +64,8 @@ for (const relative of expectedFiles) {
 assert.ok(manifest.modules.some((module) => module.entry === "scripts/main.js"));
 assert.ok(fs.existsSync(path.join(sourceDir, scriptModule.entry)));
 assert.ok(fs.existsSync(path.join(sourceDir, "scripts", "trace.js")), "main.js imports ./trace.js");
+assert.ok(fs.existsSync(path.join(sourceDir, "scripts", "playback.js")), "main.js imports ./playback.js");
+assert.ok(fs.existsSync(path.join(sourceDir, "scripts", "playback_data.js")), "main.js imports ./playback_data.js");
 
 function listFiles(dir, prefix = "") {
   const result = [];

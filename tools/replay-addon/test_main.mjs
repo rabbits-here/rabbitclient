@@ -100,8 +100,8 @@ test("recorder lifecycle: start, sample, events, stop, save, restore, export, cl
   runCommand("start");
   assert.match(lastMessage(), /Recording started for Alice\. Sample every 2 ticks, max 6000 events\./);
   const startedRuns = mock.activeIntervals();
-  assert.deepEqual(startedRuns.map((run) => run.interval).sort((a, b) => a - b), [2, 20]);
-  assert.equal(mock.activeRunIds().length, 2);
+  assert.deepEqual(startedRuns.map((run) => run.interval).sort((a, b) => a - b), [2, 4, 20]);
+  assert.equal(mock.activeRunIds().length, 3);
 
   // Move the player before the first timed sample (tick 2); tick 0 was sampled at start.
   alice.location.x = 10.5;
@@ -269,11 +269,11 @@ test("start while already recording does not schedule extra intervals", async ()
   await loadAddon({ players: [alice] });
   runCommand("start");
   const firstRuns = mock.activeIntervals();
-  assert.equal(firstRuns.length, 2);
+  assert.equal(firstRuns.length, 3);
   runCommand("start");
   assert.match(lastMessage(), /Already recording\. Use \/scriptevent rbr:stop first\./);
   assert.deepEqual(mock.activeIntervals(), firstRuns);
-  assert.equal(mock.activeRunIds().length, 2);
+  assert.equal(mock.activeRunIds().length, 3);
 
   mock.advance(2);
   runCommand("status");
@@ -318,14 +318,14 @@ test("owner leaving stops and saves the recording; other players leaving does no
   mock.advance(2);
 
   mock.emitAfterEvent("playerLeave", playerLeaveEvent(bob));
-  assert.equal(mock.activeRunIds().length, 2);
+  assert.equal(mock.activeRunIds().length, 3);
   assert.equal(mock.messages.some((message) => message.includes("Recording stopped")), false);
 
   mock.removePlayer("Alice");
   mock.emitAfterEvent("playerLeave", playerLeaveEvent(alice));
   assert.match(lastMessage(), /Recording stopped: 4 events/);
   assert.equal(mock.activeRunIds().length, 0);
-  assert.equal(mock.clearedRunIds().length, 2);
+  assert.equal(mock.clearedRunIds().length, 3);
   const parsed = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
   assert.equal(parsed.header.player, "Alice");
   assert.equal(parsed.events.length, 4);
@@ -536,7 +536,7 @@ test("multiple players: only the owner is sampled and recorded", async () => {
     id: "near-hurt", typeId: "minecraft:cow", location: { x: 1, y: 64, z: 1 },
   }), 2, "entityAttack"));
   mock.emitAfterEvent("playerLeave", playerLeaveEvent(bob));
-  assert.equal(mock.activeRunIds().length, 2);
+  assert.equal(mock.activeRunIds().length, 3);
 
   runCommand("stop");
   const parsed = Trace.parseTraceText(world.getDynamicProperty("rbr:c0"));
@@ -563,7 +563,7 @@ test("stop cancels every interval and recording can start again", async () => {
   await loadAddon({ players: [alice] });
   runCommand("start");
   const firstRunIds = mock.activeRunIds();
-  assert.equal(firstRunIds.length, 2);
+  assert.equal(firstRunIds.length, 3);
   mock.advance(4);
   runCommand("stop");
   assert.equal(mock.activeRunIds().length, 0);
@@ -576,7 +576,7 @@ test("stop cancels every interval and recording can start again", async () => {
 
   runCommand("start");
   const secondRunIds = mock.activeRunIds();
-  assert.equal(secondRunIds.length, 2);
+  assert.equal(secondRunIds.length, 3);
   assert.ok(secondRunIds.every((id) => !firstRunIds.includes(id)));
   mock.advance(2);
   runCommand("stop");
@@ -629,7 +629,7 @@ test("malformed events and unrelated commands are ignored", async () => {
   assert.deepEqual(mock.messages, []);
 
   runCommand("help");
-  assert.match(lastMessage(), /Commands: \/scriptevent rbr:start \| stop \| status \| export \[start\] \[end\] \| clear/);
+  assert.match(lastMessage(), /Record: \/scriptevent rbr:start \| stop \| status \| export \[start\] \[end\] \| clear/);
 
   runCommand("start");
   mock.emitAfterEvent("playerBreakBlock", null);

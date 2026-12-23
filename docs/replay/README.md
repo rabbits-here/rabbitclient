@@ -1,21 +1,34 @@
 # Rabbit Replay
 
-Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has three honest parts:
+Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has four honest parts:
 
 1. **Replay library** — import and manage `.rbr` (Rabbit) and `.flrreplay` (opaque) files locally.
 2. **Camera path editor** — real keyframe editing (position, yaw, pitch, FOV, linear/smoothstep
    easing, shortest-angle yaw), path preview, undo/redo, and projects saved separately from the
    recording.
-3. **Replay runtime contract** — recording and playback into Minecraft exist only as a contract.
-   This build ships no verified native hook, so the runtime reports `UNAVAILABLE` and the
-   in-game record/play controls stay disabled with a clear reason.
+3. **Script API recorder and playback packs** — the bundled Bedrock behavior pack records
+   player, block, entity, world, time and weather data in a test world and exports a trace.
+   Rabbit Replay Studio imports that trace into `.rbr` and builds a `Rabbit Replay Player`
+   behavior pack that embeds the recording, options and camera keyframes. In Minecraft,
+   `/scriptevent rbr:play` runs real Script API playback: player teleport with rotation, tracked
+   block apply/restore, entity spawn/teleport/hurt/remove, time/weather, free camera and FOV.
+   Studio also provides a local timeline preview (play/pause/stop/step/speed/camera mode).
+4. **Native runtime contract** — no verified native ReplayCore/JNI hook exists. The native
+   playback capability stays `UNAVAILABLE`; no fake native controls are enabled.
+
+Playback is limited to partial data in the current test world: there is no full world copy,
+no client-only effects, no native hooks and no live launcher→Minecraft channel. Script API
+playback restores tracked blocks, replay entities, input permissions, camera and time on
+`/scriptevent rbr:stop`; back up the test world first. Weather and other world state are
+not restored by the API.
 
 Read [FEASIBILITY.md](FEASIBILITY.md) for the verified repository findings behind that limit.
 Read [PHASE2_HOOKS.md](PHASE2_HOOKS.md) for the Phase 2 hook investigation, which hooks exist
 and which are missing. Read [PHASE3_DATA_SOURCE.md](PHASE3_DATA_SOURCE.md) for the Phase 3
 data source research, the add-on recorder prototype and the `.rbrtrace` importer; its section
 15 records the Phase 3.4 audit. For the exact manual Android test plan, use
-[`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md).
+[`DEVICE_TEST_GUIDE_PHASE4.md`](DEVICE_TEST_GUIDE_PHASE4.md) for recording and Script API
+playback, or [`DEVICE_TEST_GUIDE_PHASE3_4.md`](DEVICE_TEST_GUIDE_PHASE3_4.md).
 
 ## Setup
 
@@ -46,7 +59,7 @@ Where to find it in the app:
 | List / delete replays | Implemented | Delete is limited to the library directory |
 | `.rbr` read/write with checksum | Implemented | Version 1 format, unit-tested |
 | Crash recovery for `.rbr.partial` | Implemented | Complete files are renamed; partial events are salvaged |
-| Camera keyframes + preview | Implemented | Editor only; does not move Minecraft's camera |
+| Camera keyframes + preview | Implemented | Studio timeline preview and embedded camera keyframes; free camera and FOV apply in Minecraft playback |
 | Save editor projects | Implemented | JSON in app files dir; source recording never modified |
 | Deterministic seek (checkpoint + fast-forward) | Implemented | Unit-tested transport; needs a runtime sink |
 | Local recorder storage | Implemented | Bounded queue, monotonic timestamps, size limit |
@@ -61,16 +74,18 @@ Where to find it in the app:
 | Phase 3.7 real device guide | Documented | [`DEVICE_TEST_GUIDE_PHASE3_7.md`](DEVICE_TEST_GUIDE_PHASE3_7.md); prepared without device access, all checks untested |
 | Bedrock version compatibility check | Implemented | Studio and Mod Menu check the selected version against 1.21.60 (`@minecraft/server` 1.17.0) |
 | Additional add-on data (weather, world day) | Implemented | Stable `weatherChange` event and `world.getDay()` guarded when present; still partial data |
-| In-game recording (arm, capture world events, finalize on exit) | **Blocked** | No verified hook for player, entity, block, camera or tick data |
-| In-game playback into a temporary replay world | **Blocked** | No verified native hook |
-| Replay camera injection / input capture | **Blocked** | No verified game camera hook |
+| In-game recording via Script API behavior pack | Implemented | Partial data in a test world: player/movement flags, nearby entities, blocks, world time/weather; no native hook |
+| In-game playback via Script API playback pack | Implemented | Rabbit Replay Player pack: teleport, blocks with restore, entities, time/weather, free camera/FOV, play/pause/resume/stop/seek/speed via `/scriptevent rbr:*`; test world only |
+| Studio timeline preview | Implemented | Local play/pause/stop/step/speed and camera mode selection; drives the timeline and camera path, not Minecraft |
+| Native ReplayCore in-game playback | **Blocked** | No verified native hook; capability reports unavailable |
+| Replay camera injection / input capture | **Blocked** | No verified native game camera hook; uses Bedrock free camera and `/camera` FOV |
 | `.flrreplay` playback | **Not supported** | Public layout/spec is not published |
 | Add-on recorder behavior pack | Prototype in `tools/replay-addon` | Stable `@minecraft/server` 1.17.0, Minecraft 1.21.60+; records partial data only |
 | Add-on script runtime tests (Node mock) | Implemented | Runs the real `main.js` against mock `@minecraft/server` 1.17.0 shapes; not a device test |
 | Add-on entity-remove filtering | Implemented | Tracks nearby entity ids from events and `Dimension.getEntities`; never guesses positions |
 | Add-on chat export chunk counts | Implemented | Counts `RBR|` and `RBR+|` chunks separately; `RBR|END` is not a chunk |
 | Import `.rbrtrace` add-on trace into `.rbr` | Implemented | Real converter with unit tests; header states the data is partial |
-| Full replay from add-on data | **Not supported** | No world snapshot, no FOV, no client-only state, playback stays disabled |
+| Full world reconstruction from add-on data | **Not supported** | No world snapshot, no client-only state; playback uses the current test world and restores tracked changes |
 
 ## File format `.rbr` version 1
 

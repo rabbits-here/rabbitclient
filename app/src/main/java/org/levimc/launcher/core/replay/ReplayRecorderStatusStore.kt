@@ -15,6 +15,7 @@ object ReplayRecorderStatusStore {
     private const val KEY_LAST_NOTE = "last_note"
     private const val KEY_TRACE_ACTIVE = "trace_active"
     private const val KEY_PACK_PATH = "pack_path"
+    private const val KEY_PLAYBACK_PACK_PATH = "playback_pack_path"
 
     @JvmStatic
     fun read(context: Context): ReplayRecorderStatus {
@@ -37,7 +38,8 @@ object ReplayRecorderStatusStore {
             lastImportedAtMs = prefs.getLong(KEY_IMPORTED_AT, 0L).takeIf { it > 0L },
             lastTraceActive = active,
             lastNote = prefs.getString(KEY_LAST_NOTE, null)?.takeIf { it.isNotBlank() },
-            packExportedPath = prefs.getString(KEY_PACK_PATH, null)?.takeIf { it.isNotBlank() }
+            packExportedPath = prefs.getString(KEY_PACK_PATH, null)?.takeIf { it.isNotBlank() },
+            playbackPackPath = prefs.getString(KEY_PLAYBACK_PACK_PATH, null)?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -69,6 +71,13 @@ object ReplayRecorderStatusStore {
     fun recordPackExport(context: Context, path: String?) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_PACK_PATH, path)
+            .apply()
+    }
+
+    @JvmStatic
+    fun recordPlaybackPack(context: Context, path: String?) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PLAYBACK_PACK_PATH, path)
             .apply()
     }
 }

@@ -1,5 +1,7 @@
 package org.levimc.launcher.ui.activities;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -7,6 +9,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -46,12 +51,14 @@ import org.levimc.launcher.core.replay.ReplayFormat;
 import org.levimc.launcher.core.replay.ReplayFormatException;
 import org.levimc.launcher.core.replay.ReplayImportOutcome;
 import org.levimc.launcher.core.replay.ReplayPackSharing;
+import org.levimc.launcher.core.replay.ReplayPlaybackPack;
 import org.levimc.launcher.core.replay.ReplayProject;
 import org.levimc.launcher.core.replay.ReplayProjectEditor;
 import org.levimc.launcher.core.replay.ReplayProjectStore;
 import org.levimc.launcher.core.replay.ReplayRecorderStatus;
 import org.levimc.launcher.core.replay.ReplayRecorderStatusStore;
 import org.levimc.launcher.core.replay.ReplayRecoveryResult;
+import org.levimc.launcher.core.replay.ReplayRecording;
 import org.levimc.launcher.core.replay.ReplayRuntime;
 import org.levimc.launcher.core.replay.ReplayRuntimeProvider;
 import org.levimc.launcher.core.replay.ReplayRuntimeStatus;
@@ -85,6 +92,15 @@ public final class ReplayStudioActivity extends BaseActivity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final AtomicBoolean packExportInFlight = new AtomicBoolean(false);
+    private final AtomicBoolean playbackPackInFlight = new AtomicBoolean(false);
+    private final Handler previewHandler = new Handler(Looper.getMainLooper());
+    private boolean previewPlaying;
+    private float previewSpeed = 1.0f;
+    private String playbackCameraMode = "first_person";
+    private long previewLastTickMs;
+    private MaterialButton previewPlayButton;
+    private MaterialButton cameraModeButton;
+    private TextView playbackInfoText;
     private final ReplayActionGate importGate = new ReplayActionGate();
     private volatile boolean destroyed;
     private ReplayCatalog catalog;
@@ -136,6 +152,24 @@ public final class ReplayStudioActivity extends BaseActivity {
     private MaterialButton redoButton;
     private MaterialButton saveProjectButton;
 
+    private final Runnable previewTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!previewPlaying || editor == null) return;
+            long now = SystemClock.uptimeMillis();
+            long elapsed = Math.max(0L, now - previewLastTickMs);
+            previewLastTickMs = now;
+            long next = playheadMs + (long) (elapsed * previewSpeed);
+            if (next >= durationMs) {
+                next = durationMs;
+                previewPlaying = false;
+            }
+            setPlayhead(next);
+            updatePreviewPlayButton();
+            if (previewPlaying) previewHandler.postDelayed(this, 50L);
+        }
+    };
+
     private ReplayClip selectedClip;
     private ReplaySummary selectedSummary;
     private ReplayProjectEditor editor;
@@ -172,8 +206,15 @@ public final class ReplayStudioActivity extends BaseActivity {
     }
 
     @Override
+    protected void onPause() {
+        stopPreview();
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         destroyed = true;
+        previewHandler.removeCallbacks(previewTick);
         io.shutdownNow();
         super.onDestroy();
     }
@@ -374,6 +415,23 @@ public final class ReplayStudioActivity extends BaseActivity {
         pasteButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 8));
         card.addView(pasteButton);
 
+        LinearLayout recordCommands = new LinearLayout(this);
+        recordCommands.setOrientation(LinearLayout.HORIZONTAL);
+        recordCommands.setGravity(Gravity.CENTER_VERTICAL);
+        MaterialButton copyStart = actionButton(getString(R.string.replay_copy_start), Action.SECONDARY,
+                v -> copyText("record start", "/scriptevent rbr:start"));
+        recordCommands.addView(copyStart, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        MaterialButton copyStop = actionButton(getString(R.string.replay_copy_stop), Action.SECONDARY,
+                v -> copyText("record stop", "/scriptevent rbr:stop"));
+        LinearLayout.LayoutParams copyStopParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        copyStopParams.setMarginStart(dp(8));
+        recordCommands.addView(copyStop, copyStopParams);
+        LinearLayout.LayoutParams recordCommandsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        recordCommandsParams.topMargin = dp(8);
+        recordCommands.setLayoutParams(recordCommandsParams);
+        card.addView(recordCommands);
+
         MaterialButton guideButton = actionButton(getString(R.string.replay_guide_button), Action.SECONDARY, v -> showAddonGuide());
         guideButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 8));
         card.addView(guideButton);
@@ -414,6 +472,10 @@ public final class ReplayStudioActivity extends BaseActivity {
         if (!TextUtils.isEmpty(status.getPackExportedPath())) {
             recorder.append("\n").append(getString(R.string.replay_status_pack_exported,
                     new File(status.getPackExportedPath()).getName()));
+        }
+        if (!TextUtils.isEmpty(status.getPlaybackPackPath())) {
+            recorder.append("\n").append(getString(R.string.replay_status_playback_pack,
+                    new File(status.getPlaybackPackPath()).getName()));
         }
         statusRecorderValue.setText(recorder.toString());
 
@@ -610,11 +672,25 @@ public final class ReplayStudioActivity extends BaseActivity {
         capabilityText.setLayoutParams(statusParams);
         card.addView(capabilityText);
 
+        TextView scriptRow = textView(getString(R.string.replay_script_api_available), 12, colorAccentText, false);
+        scriptRow.setLineSpacing(dp(2), 1f);
+        scriptRow.setPadding(0, dp(8), 0, 0);
+        card.addView(scriptRow);
+
         recordButton = actionButton(getString(R.string.replay_record_button), Action.PRIMARY, v -> armRecording());
         recordButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 44, 14));
         boolean canRecord = caps.getNativeRecording() && runtime.queryStatus().getState() != ReplayState.UNAVAILABLE;
-        recordButton.setEnabled(canRecord);
-        recordButton.setAlpha(canRecord ? 1f : 0.45f);
+        if (canRecord) {
+            recordButton.setEnabled(true);
+            recordButton.setAlpha(1f);
+        } else {
+            // Script API recording starts in Minecraft. This button performs the real action
+            // Studio can do: copy the start command for chat.
+            recordButton.setText(getString(R.string.replay_copy_start));
+            recordButton.setOnClickListener(v -> copyText("record start", "/scriptevent rbr:start"));
+            recordButton.setEnabled(true);
+            recordButton.setAlpha(1f);
+        }
         card.addView(recordButton);
 
         recordNote = textView(getString(R.string.replay_record_unavailable), 12, colorTextSecondary, false);
@@ -767,28 +843,33 @@ public final class ReplayStudioActivity extends BaseActivity {
     private View buildPlaybackGroup() {
         LinearLayout group = new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
-        ReplayCapabilities caps = runtime.capabilities();
-        boolean canPlay = caps.getNativePlayback();
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        String[] labels = {
-                getString(R.string.replay_play), getString(R.string.replay_stop),
-                getString(R.string.replay_step_back), getString(R.string.replay_step_forward)
-        };
-        View.OnClickListener listener = v -> {
-            ReplayRuntimeStatus status = runtime.queryStatus();
-            toast(TextUtils.isEmpty(status.getMessage()) ? getString(R.string.replay_playback_note) : status.getMessage());
-        };
-        for (int i = 0; i < labels.length; i++) {
-            MaterialButton button = actionButton(labels[i], Action.SECONDARY, listener);
-            button.setEnabled(canPlay);
-            button.setAlpha(canPlay ? 1f : 0.45f);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(40), 1f);
-            if (i > 0) params.setMarginStart(dp(6));
-            buttons.addView(button, params);
-        }
+        previewPlayButton = actionButton(getString(R.string.replay_preview_play), Action.SECONDARY, v -> togglePreview());
+        buttons.addView(previewPlayButton, new LinearLayout.LayoutParams(0, dp(40), 1.2f));
+        MaterialButton stop = actionButton(getString(R.string.replay_stop), Action.SECONDARY, v -> {
+            stopPreview();
+            setPlayhead(0L);
+        });
+        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(0, dp(40), 0.8f);
+        stopParams.setMarginStart(dp(6));
+        buttons.addView(stop, stopParams);
+        MaterialButton back = actionButton(getString(R.string.replay_step_back), Action.SECONDARY, v -> {
+            stopPreview();
+            setPlayhead(playheadMs - 100L);
+        });
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        backParams.setMarginStart(dp(6));
+        buttons.addView(back, backParams);
+        MaterialButton forward = actionButton(getString(R.string.replay_step_forward), Action.SECONDARY, v -> {
+            stopPreview();
+            setPlayhead(playheadMs + 100L);
+        });
+        LinearLayout.LayoutParams forwardParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        forwardParams.setMarginStart(dp(6));
+        buttons.addView(forward, forwardParams);
         LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         buttonsParams.topMargin = dp(10);
@@ -802,13 +883,10 @@ public final class ReplayStudioActivity extends BaseActivity {
         for (int i = 0; i < presets.length; i++) {
             final float speed = presets[i];
             MaterialButton button = actionButton(formatSpeed(speed) + "x", Action.SECONDARY, v -> {
-                if (!runtime.setPlaybackSpeed(speed)) {
-                    toast(runtime.queryStatus().getMessage() == null
-                            ? getString(R.string.replay_playback_note) : runtime.queryStatus().getMessage());
-                }
+                previewSpeed = speed;
+                toast(getString(R.string.replay_playback_speed_set, formatSpeed(speed)));
+                updatePlaybackInfo();
             });
-            button.setEnabled(canPlay);
-            button.setAlpha(canPlay ? 1f : 0.45f);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), 1f);
             if (i > 0) params.setMarginStart(dp(6));
             speeds.addView(button, params);
@@ -819,13 +897,127 @@ public final class ReplayStudioActivity extends BaseActivity {
         speeds.setLayoutParams(speedsParams);
         group.addView(speeds);
 
-        if (!canPlay) {
-            TextView note = textView(getString(R.string.replay_playback_note), 12, colorTextSecondary, false);
-            note.setLineSpacing(dp(2), 1f);
-            note.setPadding(0, dp(8), 0, 0);
-            group.addView(note);
-        }
+        cameraModeButton = actionButton(getString(R.string.replay_playback_camera_button,
+                cameraModeLabel(playbackCameraMode)), Action.SECONDARY, v -> cycleCameraMode());
+        cameraModeButton.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 40, 6));
+        group.addView(cameraModeButton);
+
+        MaterialButton pack = actionButton(getString(R.string.replay_playback_pack_button), Action.PRIMARY,
+                v -> installOrExportPlaybackPack());
+        pack.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 46, 8));
+        group.addView(pack);
+
+        MaterialButton copyPlay = actionButton(getString(R.string.replay_copy_command), Action.SECONDARY,
+                v -> copyText("playback command", "/scriptevent rbr:play"));
+        copyPlay.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 40, 6));
+        group.addView(copyPlay);
+
+        playbackInfoText = textView(getString(R.string.replay_playback_info,
+                ReplayTimelineView.formatTime(0L), formatSpeed(previewSpeed),
+                cameraModeLabel(playbackCameraMode)), 12, colorTextSecondary, false);
+        playbackInfoText.setLineSpacing(dp(2), 1f);
+        playbackInfoText.setPadding(0, dp(8), 0, 0);
+        group.addView(playbackInfoText);
+
+        TextView note = textView(getString(R.string.replay_playback_note), 12, colorTextSecondary, false);
+        note.setLineSpacing(dp(2), 1f);
+        note.setPadding(0, dp(6), 0, 0);
+        group.addView(note);
         return group;
+    }
+
+    private void togglePreview() {
+        if (editor == null || durationMs <= 0L) return;
+        if (previewPlaying) {
+            stopPreview();
+            return;
+        }
+        if (playheadMs >= durationMs) setPlayhead(0L);
+        previewPlaying = true;
+        previewLastTickMs = SystemClock.uptimeMillis();
+        previewHandler.removeCallbacks(previewTick);
+        previewHandler.postDelayed(previewTick, 50L);
+        updatePreviewPlayButton();
+    }
+
+    private void stopPreview() {
+        previewPlaying = false;
+        previewHandler.removeCallbacks(previewTick);
+        updatePreviewPlayButton();
+    }
+
+    private void updatePreviewPlayButton() {
+        if (previewPlayButton != null) {
+            previewPlayButton.setText(getString(previewPlaying
+                    ? R.string.replay_preview_pause : R.string.replay_preview_play));
+        }
+    }
+
+    private String cameraModeLabel(String mode) {
+        switch (mode) {
+            case "free": return "free";
+            case "keyframes": return "keyframes";
+            case "off": return "off";
+            default: return "first person";
+        }
+    }
+
+    private void cycleCameraMode() {
+        int index = ReplayPlaybackPack.CAMERA_MODES.indexOf(playbackCameraMode);
+        playbackCameraMode = ReplayPlaybackPack.CAMERA_MODES.get((index + 1) % ReplayPlaybackPack.CAMERA_MODES.size());
+        if (cameraModeButton != null) {
+            cameraModeButton.setText(getString(R.string.replay_playback_camera_button,
+                    cameraModeLabel(playbackCameraMode)));
+        }
+        toast(getString(R.string.replay_playback_camera_changed, cameraModeLabel(playbackCameraMode)));
+        updatePlaybackInfo();
+    }
+
+    private void updatePlaybackInfo() {
+        if (playbackInfoText == null) return;
+        playbackInfoText.setText(getString(R.string.replay_playback_info,
+                ReplayTimelineView.formatTime(playheadMs), formatSpeed(previewSpeed),
+                cameraModeLabel(playbackCameraMode)));
+    }
+
+    private void copyText(String label, String text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            toast(text);
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("Rabbit Replay " + label, text));
+        toast(getString(R.string.replay_copied, text));
+    }
+
+    private void installOrExportPlaybackPack() {
+        if (editor == null || selectedClip == null || selectedSummary == null) {
+            toast(getString(R.string.replay_editor_none));
+            return;
+        }
+        if (!playbackPackInFlight.compareAndSet(false, true)) return;
+        final File file = selectedClip.getFile();
+        final List<CameraKeyframe> keyframes = editor.getProject().getCameraKeyframes();
+        final ReplayPlaybackPack.PlaybackOptions options = new ReplayPlaybackPack.PlaybackOptions(
+                playheadMs, previewSpeed, playbackCameraMode, true);
+        runIo(() -> {
+            try {
+                ReplayRecording recording = ReplayFormat.readRecording(file);
+                ReplayPlaybackPack.ExportResult result = ReplayPlaybackPack.installOrExport(
+                        getApplicationContext(), recording, keyframes, options);
+                postUi(() -> {
+                    playbackPackInFlight.set(false);
+                    toast(result.getMessage());
+                    refreshRecorderPanel();
+                    if (!result.getInstalled()) shareMcpack(result.getMcpack());
+                });
+            } catch (Exception error) {
+                postUi(() -> {
+                    playbackPackInFlight.set(false);
+                    toast(getString(R.string.replay_playback_pack_failed, message(error)));
+                });
+            }
+        });
     }
 
     private String formatSpeed(float speed) {
@@ -1086,6 +1278,7 @@ public final class ReplayStudioActivity extends BaseActivity {
     }
 
     private void closeEditor() {
+        stopPreview();
         selectedClip = null;
         selectedSummary = null;
         editor = null;
@@ -1101,6 +1294,7 @@ public final class ReplayStudioActivity extends BaseActivity {
             scrubBar.setProgress((int) (playheadMs * 1000L / durationMs));
         }
         refreshPathViews();
+        updatePlaybackInfo();
     }
 
     private void refreshEditorViews() {

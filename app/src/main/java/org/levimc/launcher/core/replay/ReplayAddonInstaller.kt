@@ -22,7 +22,10 @@ object ReplayAddonInstaller {
     const val ASSET_ROOT = "replay/rabbit_replay_bp"
     const val PACK_FOLDER = "rabbit_replay_bp"
     const val MCPACK_NAME = "RabbitReplayRecorder.mcpack"
-    private val PACK_FILES = listOf("manifest.json", "scripts/main.js", "scripts/trace.js")
+    private val PACK_FILES = listOf(
+        "manifest.json", "scripts/main.js", "scripts/trace.js",
+        "scripts/playback.js", "scripts/playback_data.js"
+    )
     private const val TEMP_PREFIX = ".rabbit_replay_bp.tmp-"
     private const val BACKUP_PREFIX = ".rabbit_replay_bp.old-"
     private val DEFAULT_ROOTS = listOf(
@@ -64,7 +67,7 @@ object ReplayAddonInstaller {
         val temp = File(directory, ".$MCPACK_NAME.tmp")
         try {
             ZipOutputStream(FileOutputStream(temp)).use { zip ->
-                for (relative in PACK_FILES) {
+                for (relative in assets.keys.sorted()) {
                     val bytes = assets[relative]
                         ?: throw IOException("Missing bundled add-on asset: $relative")
                     val entry = ZipEntry(relative)
@@ -142,15 +145,18 @@ object ReplayAddonInstaller {
      * Restores an old pack left in a backup folder by an interrupted earlier run. Orphan
      * backups are removed only after a destination pack exists, so the only copy is never lost.
      */
+    internal fun defaultInstallRoots(): List<File> = DEFAULT_ROOTS
+
     private fun recoverOrphanBackup(
         root: File,
         destination: File,
         activeBackup: File,
-        rename: (File, File) -> Boolean
+        rename: (File, File) -> Boolean,
+        backupPrefix: String
     ) {
         val files = root.listFiles() ?: return
         val orphans = files.filter {
-            it.name.startsWith(BACKUP_PREFIX) &&
+            it.name.startsWith(backupPrefix) &&
                 it.absoluteFile != activeBackup.absoluteFile &&
                 it.isDirectory
         }
@@ -171,11 +177,12 @@ object ReplayAddonInstaller {
     private fun cleanupOrphanStaging(
         root: File,
         activeStaging: File,
-        removeTree: (File) -> Boolean
+        removeTree: (File) -> Boolean,
+        tempPrefix: String
     ) {
         val files = root.listFiles() ?: return
         for (file in files) {
-            if (file.name.startsWith(TEMP_PREFIX) &&
+            if (file.name.startsWith(tempPrefix) &&
                 file.absoluteFile != activeStaging.absoluteFile) {
                 removeTree(file)
             }
@@ -195,15 +202,18 @@ object ReplayAddonInstaller {
     internal fun installIntoRoot(
         root: File,
         assets: Map<String, ByteArray>,
-        staging: File = File(root, ".$PACK_FOLDER.tmp-${System.nanoTime()}"),
-        backup: File = File(root, ".$PACK_FOLDER.old-${System.nanoTime()}"),
+        folder: String = PACK_FOLDER,
+        staging: File = File(root, ".$folder.tmp-${System.nanoTime()}"),
+        backup: File = File(root, ".$folder.old-${System.nanoTime()}"),
         rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
         removeTree: (File) -> Boolean = { deleteTree(it) }
     ): File? {
         if (!root.isDirectory || !root.canWrite()) return null
-        val destination = File(root, PACK_FOLDER)
-        recoverOrphanBackup(root, destination, backup, rename)
-        cleanupOrphanStaging(root, staging, removeTree)
+        val destination = File(root, folder)
+        val tempPrefix = ".$folder.tmp-"
+        val backupPrefix = ".$folder.old-"
+        recoverOrphanBackup(root, destination, backup, rename, backupPrefix)
+        cleanupOrphanStaging(root, staging, removeTree, tempPrefix)
         // Always clean the staging path before copying. Reusing it would move stale files
         // from an interrupted or corrupted run into the installed pack.
         if (staging.exists() && (!removeTree(staging) || staging.exists())) return null
@@ -212,7 +222,7 @@ object ReplayAddonInstaller {
         var movedOld = false
         var installed = false
         try {
-            for (relative in PACK_FILES) {
+            for (relative in assets.keys.sorted()) {
                 val bytes = assets[relative]
                     ?: throw IOException("Missing bundled add-on asset: $relative")
                 val output = File(staging, relative)

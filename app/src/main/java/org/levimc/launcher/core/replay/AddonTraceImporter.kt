@@ -15,9 +15,10 @@ class AddonTraceException(message: String, cause: Throwable? = null) : IOExcepti
  * (`tools/replay-addon/rabbit_replay_bp`) into a Rabbit `.rbr` recording.
  *
  * The trace is PARTIAL data: sampled player pose (every 2 ticks by default), player block
- * break/place events, nearby entity events and world time. It has no camera control, no full
+ * break/place events, nearby entity movement events and world time/weather. It has no full
  * world snapshot and no client-only state. The imported `.rbr` keeps that fact in its header
- * notes. Playback stays unavailable, because no runtime can rebuild the world from this data.
+ * notes. Rabbit can play this data back with the Script API pack (player teleport, tracked
+ * block changes, nearby entities, free camera and FOV commands) in a test world.
  *
  * Accepted input:
  * - the raw trace text (header JSON line + one event JSON line per line), or
@@ -246,8 +247,8 @@ object AddonTraceImporter {
             dimension = header.string("dimension"),
             recordedAtEpochMs = header.number("recordedAtMs")?.toLong() ?: 0L,
             notes = "Imported from a Bedrock Script API add-on trace. Partial data: sampled player " +
-                "pose and script events only; no camera control, no world snapshot, no full " +
-                "tick-accurate state." + if (sourceInfo.isEmpty()) "" else " Source: $sourceInfo."
+                "pose, block changes, nearby entities and world state only; no full world snapshot " +
+                "or client-only state." + if (sourceInfo.isEmpty()) "" else " Source: $sourceInfo."
         )
 
         // File.mkdirs() returns false when the directory already exists. Check isDirectory.
@@ -280,7 +281,7 @@ object AddonTraceImporter {
                         "break", "place" -> ReplayEventType.BLOCK_CHANGE
                         "entity_spawn" -> ReplayEventType.ENTITY_SPAWN
                         "entity_remove" -> ReplayEventType.ENTITY_DESPAWN
-                        "entity_hurt" -> ReplayEventType.ENTITY_STATE
+                        "entity_move", "entity_hurt" -> ReplayEventType.ENTITY_STATE
                         "world", "weather" -> ReplayEventType.WORLD_STATE
                         "note" -> ReplayEventType.RECORDER_NOTE
                         else -> {

@@ -468,6 +468,21 @@ class AddonTraceImporterTest {
     }
 
     @Test
+    fun entityMoveSamplesAreImportedAsEntityState() {
+        val directory = File(temp.root, "out")
+        val text = trace(
+            """{"t":0,"k":"player","x":0.0,"y":64.0,"z":0.0,"yaw":0.0,"pitch":0.0,"onGround":true}""",
+            """{"t":4,"k":"entity_move","id":"42","type":"minecraft:zombie","x":2.0,"y":64.0,"z":1.0,"yaw":90.0,"pitch":0.0,"dim":"minecraft:overworld"}"""
+        )
+        val result = AddonTraceImporter.convert(text, "move.rbrtrace", directory)
+        val recording = ReplayFormat.readRecording(result.file)
+        assertEquals(ReplayEventType.ENTITY_STATE, recording.events[1].type)
+        assertTrue(recording.events[1].payload.contains("\"id\":\"42\""))
+        assertTrue(recording.events[1].payload.contains("\"x\":2.0"))
+        assertTrue(recording.events[0].payload.contains("\"onGround\":true"))
+    }
+
+    @Test
     fun traceNameDetectionAndTickRate() {
         assertTrue(AddonTraceImporter.isTraceName("run.RBRTRACE"))
         assertTrue(AddonTraceImporter.isTraceName("run.rbrtrace"))

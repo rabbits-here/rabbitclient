@@ -2,23 +2,39 @@
   "format_version": 2,
   "header": {
     "name": "Rabbit Replay Recorder",
-    "description": "Records sampled player pose, block events and nearby entity events with tick timestamps. Partial data only. Export with /scriptevent rbr:export.",
+    "description": "Records sampled player pose, block events, nearby entity events and world state, and plays recordings back with real teleport, block, entity and camera control. Partial data only.",
     "uuid": "5b1d3f6a-2a4c-4f7e-9c1d-8e2b7a6c4d01",
-    "version": [1, 0, 0],
-    "min_engine_version": [1, 21, 60]
+    "version": [
+      1,
+      1,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      60
+    ]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "5b1d3f6a-2a4c-4f7e-9c1d-8e2b7a6c4d02",
-      "version": [1, 0, 0]
+      "version": [
+        1,
+        1,
+        0
+      ]
     },
     {
       "type": "script",
       "language": "javascript",
       "entry": "scripts/main.js",
       "uuid": "5b1d3f6a-2a4c-4f7e-9c1d-8e2b7a6c4d03",
-      "version": [1, 0, 0]
+      "version": [
+        1,
+        1,
+        0
+      ]
     }
   ],
   "dependencies": [

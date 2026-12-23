@@ -20,13 +20,15 @@ data class ReplayRecorderStatus(
     val lastTraceActive: Boolean? = null,
     val lastNote: String? = null,
     val packExportedPath: String? = null,
+    val playbackPackPath: String? = null,
     val partialDataWarning: String = PARTIAL_DATA_WARNING
 ) {
     companion object {
         const val SCRIPT_API_RECORDER = "Bedrock Script API add-on (@minecraft/server 1.17.0)"
         const val PARTIAL_DATA_WARNING =
             "Partial data only: sampled player pose every 2 ticks, player block edits, nearby " +
-                "entity events, world time and weather changes. No world snapshot, no FOV, no " +
-                "camera state and no client-only effects. Playback stays disabled."
+                "entity movement/events, world time and weather changes. No full world copy and " +
+                "no client-only effects. Playback uses Script API teleport, tracked block/entity " +
+                "restoration and camera control in the current test world. Use a backup/test world."
     }
 }

@@ -1,6 +1,8 @@
 package org.levimc.launcher.core.mods.inbuilt.overlay;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
@@ -28,10 +30,10 @@ import java.io.File;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Flarial-style Replay section inside the Rabbit Client Mod Menu. It shows only real state:
- * the last imported add-on trace (events and duration) and real version compatibility.
- * Live recording state is reported as unavailable because the Script API cannot send live
- * data to the launcher. Every button calls real code.
+ * Flarial-style Replay section inside the Rabbit Client Mod Menu. It shows only real state,
+ * version compatibility and the last exported packs. Recording and playback run in the Bedrock
+ * Script API behavior pack; the launcher has no live link to the script runtime. Every button
+ * calls real code.
  */
 final class ReplayMenuPanel {
     private static final AtomicBoolean EXPORT_IN_FLIGHT = new AtomicBoolean(false);
@@ -66,6 +68,10 @@ final class ReplayMenuPanel {
         if (!TextUtils.isEmpty(status.getPackExportedPath())) {
             recorder += "\n" + activity.getString(R.string.replay_status_pack_exported,
                     new File(status.getPackExportedPath()).getName());
+        }
+        if (!TextUtils.isEmpty(status.getPlaybackPackPath())) {
+            recorder += "\n" + activity.getString(R.string.replay_status_playback_pack,
+                    new File(status.getPlaybackPackPath()).getName());
         }
         addRow(context, theme, statusCard, activity.getString(R.string.replay_status_recorder_label),
                 recorder, theme.text);
@@ -124,6 +130,18 @@ final class ReplayMenuPanel {
         packParams.topMargin = theme.dp(8);
         pack.setOnClickListener(v -> exportPack(activity, pack, onChanged));
         actions.addView(pack, packParams);
+        TextView play = action(context, theme, activity.getString(R.string.replay_copy_command), false);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        playParams.topMargin = theme.dp(8);
+        play.setOnClickListener(v -> {
+            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("Rabbit Replay playback", "/scriptevent rbr:play"));
+                Toast.makeText(activity, activity.getString(R.string.replay_copied, "/scriptevent rbr:play"), Toast.LENGTH_SHORT).show();
+            }
+        });
+        actions.addView(play, playParams);
         container.addView(actions);
     }
 

@@ -9,18 +9,20 @@
  *
  * "t" is a game tick from the recording start (20 ticks per second).
  * "k" is the event kind:
- *   player        sampled player pose (x, y, z, yaw, pitch, dim, vx, vy, vz, slot)
+ *   player        sampled player pose (x, y, z, yaw, pitch, dim, vx, vy, vz, slot, movement flags)
  *   break         block broken by the recording player
  *   place         block placed by the recording player
  *   entity_spawn  entity spawned near the recording player
+ *   entity_move   sampled movement of a nearby entity
  *   entity_remove entity removed near the recording player
  *   entity_hurt   entity hurt near the recording player
  *   world         world time sample
+ *   weather       weather change
  *   note          recorder marker (start/stop/limit)
  */
 
 export const MAGIC = "RBRTRACE1";
-export const ADDON_VERSION = "1.0.0";
+export const ADDON_VERSION = "1.1.0";
 export const MODULE_VERSION = "1.17.0";
 export const TICKS_PER_SECOND = 20;
 export const SAMPLE_INTERVAL_TICKS = 2;

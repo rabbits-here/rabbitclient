@@ -818,3 +818,83 @@ until a tester runs them.
   table, and fields for the actual device, Android and Minecraft versions.
 - No source code changed in this preparation step. Native playback, recording and camera
   controls remain disabled. The preloader submodule stays untouched and unstaged.
+
+## 19. Phase 4: real Script API recording and playback
+
+Phase 4 starts from commit `ff5f887f79cde9a1f28fbaf7ab51e0a9928738c7` on
+`feat/rabbit-replay-core`. The native ReplayCore/JNI hook is still absent (no fake native
+layer was added; the preloader submodule stays untouched and unstaged). Playback uses the
+stable Bedrock Script API 1.17.0 (Minecraft 1.21.60+) inside a behavior pack.
+
+### 19.1 Implemented architecture
+
+- **Recorder (real data)**: `tools/replay-addon/rabbit_replay_bp/scripts/main.js` records
+  sampled player pose/rotation plus movement flags (`onGround`, `jumping`, `falling`,
+  `sprinting`, `sneaking`, `swimming`, `gliding`), nearby entity movement samples
+  (`entity_move`, 4-tick interval, changed-position filter), block break/place, entity
+  spawn/remove/hurt, world time/day, weather and recording notes with tick timestamps.
+- **Playback core**: new pure `scripts/playback.js` validates/normalizes embedded
+  `RBRPLAY1` or raw `RBRTRACE1` data, samples player pose with shortest-angle yaw,
+  samples camera keyframes (linear/smoothstep) and implements the deterministic
+  play/pause/resume/stop/seek/speed clock. Bad events are skipped safely.
+- **Real in-game playback** in `main.js`: `/scriptevent rbr:play [startMs] [speed] [camera]`,
+  `pause`, `resume`, `seek <ms>`, `speed <x>`, `camera <first_person|free|keyframes|off>`,
+  `playinfo`, `stop`. Each game tick teleports the player with interpolated pose/rotation,
+  disables movement/camera input, applies tracked block changes with original-block
+  tracking and restore, spawns/teleports/damages/removes replay entities, applies recorded
+  time/weather, drives `player.camera.setCamera("minecraft:free", ...)` and `/camera @s
+  fov_set` for keyframes, and restores tracked state on stop/seek. Playback pauses at the
+  end with final state; `rbr:stop` restores it. Embedded playback packs auto-start on
+  first spawn when `autoPlay` is on.
+- **Playback pack builder**: new `ReplayPlaybackPack.kt` converts `.rbr` recordings
+  (player, blocks, entities, world/weather, notes) and Studio camera keyframes into
+  `Rabbit Replay Player` (`rabbit_replay_player`) with unique UUIDs, playback options and
+  12 MiB embedded-data limit. It exports `RabbitReplayPlayer.mcpack` atomically and installs
+  into `development_behavior_packs` when writable. `ReplayAddonInstaller.kt` is generic over
+  pack folder/assets so recorder and player packs do not overwrite each other.
+- **Studio + Mod Menu**: `ReplayStudioActivity.java` now has real local timeline preview
+  (play/pause/stop/step/speed), camera mode selector, playback pack install/export, copy
+  record start/stop and playback commands, and playback pack status. Mod Menu Replay panel
+  shows playback pack status and copies `/scriptevent rbr:play`. The recorder card's
+  primary button copies the real start command when native recording is absent.
+  `strings_replay.xml` and the guide text now describe the real Script API workflow.
+  `AddonTraceImporter.kt` maps `entity_move` to `ENTITY_STATE`.
+
+### 19.2 Tests and build (executed)
+
+- Node syntax: `node --check main.js` and `playback.js` passed.
+- Node tests: `test_trace.mjs` passed (4 events, 6 chat chunks); `test_pack.mjs` passed
+  (5 files); `test_main.mjs` passed (**19 tests**); `test_playback.mjs` passed
+  (**8 tests**, 0 failed). Playback tests run real `main.js`/`playback.js` against the
+  expanded mock `@minecraft/server` 1.17.0 server, including record-then-play, embedded
+  autoplay/keyframes/FOV, seek/pause/resume/speed, corrupt data and missing APIs.
+- Kotlin/JVM tests: `./gradlew testDebugUnitTest assembleDebug --no-daemon
+  -x uploadCrashlyticsMappingFileDebug` — **BUILD SUCCESSFUL**. Unit tests: **345 tests,
+  0 failures, 0 errors, 0 skipped** (46 result files, +7 `ReplayPlaybackPackTest`, +1
+  `AddonTraceImporterTest`).
+- `ReplayPlaybackPackTest` covers real recorded event payloads into playback data,
+  manifest/UUID/dependency checks, options/keyframes, corrupt/unsupported event skipping,
+  no-event rejection, oversized rejection, 20,000-event large replay, atomic `.mcpack`
+  export, install into the player folder without touching the recorder folder, and
+  `ReplayPlayer` transport consuming an actual `.rbr` file.
+- Bundled assets: all five files in `app/src/main/assets/replay/rabbit_replay_bp` match
+  `tools/replay-addon/rabbit_replay_bp` (`cmp` OK).
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, **31,789,640 bytes**, SHA-256
+  `1b22854cb8b100e873f09469569edea6de8cbef792d8b5c0a7709532b5643869`.
+- `git diff --check`: clean.
+
+### 19.3 Verified, unverified and limitations
+
+- **Verified here (unit/mock level)**: `.rbr` read/write and playback pack embed, playback
+  clock/seek/pause/speed/interpolation/keyframes, recorder script logic and mock playback
+  transitions, corrupt/missing/oversized handling, atomic pack export/install.
+- **Not verified here**: real Android device behavior and real Minecraft 1.21.60+ rendering,
+  teleport feel, free camera/FOV behavior, input permission commands, entity restore and
+  visual state. No device, emulator, `adb` or Minecraft runtime exists in this environment.
+  Follow [`DEVICE_TEST_GUIDE_PHASE4.md`](DEVICE_TEST_GUIDE_PHASE4.md); all checkpoints are
+  UNTESTED.
+- **API limitations (exact)**: no native ReplayCore/JNI hook, no saved-world copy/isolated
+  world creation in Script API, no client-only effects/inventory/packets, no live
+  launcher→Minecraft channel, no weather restore API used on stop, and `.flrreplay` layout
+  is unpublished. Playback therefore runs in the current test world (back it up) and
+  restores only tracked blocks, replay entities, input, camera and time. Use a test world.

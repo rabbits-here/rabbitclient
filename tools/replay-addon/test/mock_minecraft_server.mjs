@@ -21,6 +21,7 @@ const SIGNALS = [
   "entityRemove",
   "entityHurt",
   "playerLeave",
+  "playerSpawn",
   "weatherChange",
   "scriptEventReceive",
 ];
@@ -43,6 +44,18 @@ const state = {
   failGetAllPlayers: false,
   failGetEntities: false,
   failPlayerMethods: new Set(),
+  commands: [],
+  fovCommands: [],
+  blocks: new Map(),
+  nextEntityId: 1000,
+  weather: "clear",
+  cameraCalls: [],
+  playerTeleports: [],
+  entityTeleports: [],
+  removedEntities: [],
+  damagedEntities: [],
+  failSpawnEntity: false,
+  failSetBlock: false,
 };
 
 // Dimension.getEntities(options) with EntityQueryOptions from @minecraft/server 1.17.0:
@@ -68,12 +81,60 @@ function queryEntities(dimensionId, options = {}) {
   return result;
 }
 
+function blockKey(dimension, location) {
+  return dimension + "|" + Math.floor(location.x) + "|" + Math.floor(location.y) + "|" + Math.floor(location.z);
+}
+
+function getBlock(dimension, location) {
+  const key = blockKey(dimension, location);
+  const typeId = state.blocks.get(key) || "minecraft:air";
+  return createBlock(typeId, { x: Math.floor(location.x), y: Math.floor(location.y), z: Math.floor(location.z) }, dimension);
+}
+
+function setBlockType(dimension, location, blockType) {
+  if (state.failSetBlock) throw new Error("setBlockType is not available in this test");
+  const typeId = typeof blockType === "string" ? blockType : String(blockType && blockType.id ? blockType.id : blockType);
+  state.blocks.set(blockKey(dimension, location), typeId);
+}
+
+function spawnEntityInDimension(dimension, identifier, location) {
+  if (state.failSpawnEntity) throw new Error("spawnEntity is not available in this test");
+  const entity = createEntity({
+    id: "replay-" + state.nextEntityId++,
+    typeId: String(identifier),
+    location,
+    dimension,
+  });
+  state.entities.push(entity);
+  return entity;
+}
+
+function runDimensionCommand(dimension, command) {
+  state.commands.push({ source: dimension, command: String(command) });
+  if (/\/weather\s+(clear|rain|thunder)/i.test(String(command))) {
+    state.weather = RegExp.$1.toLowerCase();
+  }
+  return { successCount: 1 };
+}
+
 function createDimension(id) {
   return {
     id,
     getEntities(options) {
       if (state.failGetEntities) throw new Error("getEntities is not available in this test");
       return queryEntities(id, options);
+    },
+    getBlock(location) {
+      return getBlock(id, location);
+    },
+    setBlockType(location, blockType) {
+      setBlockType(id, location, blockType);
+    },
+    spawnEntity(identifier, location) {
+      return spawnEntityInDimension(id, identifier, location);
+    },
+    runCommand(command) {
+      return runDimensionCommand(id, command);
     },
   };
 }
@@ -157,6 +218,10 @@ function getDay() {
   return state.day;
 }
 
+function setTimeOfDay(value) {
+  state.timeOfDay = Number(value);
+}
+
 export const world = {
   afterEvents: worldAfterEvents,
   beforeEvents: {},
@@ -166,6 +231,10 @@ export const world = {
   sendMessage,
   getTimeOfDay,
   getDay,
+  setTimeOfDay: setTimeOfDay,
+  getDimension(id) {
+    return createDimension(String(id));
+  },
 };
 
 function runInterval(callback, tickInterval) {
@@ -212,6 +281,8 @@ export function createPlayer(options = {}) {
     selectedSlotIndex: options.selectedSlotIndex || 0,
     _rotation: { x: rotation.x, y: rotation.y },
     _velocity: { x: velocity.x, y: velocity.y, z: velocity.z },
+    _flags: options.flags || {},
+    _cameraCalls: [],
     getRotation() {
       if (state.failPlayerMethods.has("getRotation")) throw new Error("getRotation is not available");
       return { x: this._rotation.x, y: this._rotation.y };
@@ -220,16 +291,75 @@ export function createPlayer(options = {}) {
       if (state.failPlayerMethods.has("getVelocity")) throw new Error("getVelocity is not available");
       return { x: this._velocity.x, y: this._velocity.y, z: this._velocity.z };
     },
+    teleport(location, teleportOptions) {
+      const options = teleportOptions || {};
+      this.location.x = location.x;
+      this.location.y = location.y;
+      this.location.z = location.z;
+      if (options.rotation) {
+        this._rotation.x = options.rotation.x;
+        this._rotation.y = options.rotation.y;
+      }
+      if (options.dimension && options.dimension.id) this.dimension = options.dimension;
+      state.playerTeleports.push({ id: this.id, x: location.x, y: location.y, z: location.z, options: options });
+    },
+    runCommand(command) {
+      state.commands.push({ source: this.id, command: String(command) });
+      if (/\/camera\s+@s\s+fov_set/i.test(String(command))) {
+        state.fovCommands.push(String(command));
+      }
+      return { successCount: 1 };
+    },
+    camera: {
+      setCamera(preset, options) {
+        state.cameraCalls.push({ preset, options: options || {}, cleared: false, playerId: this.id });
+        this.lastCamera = options || null;
+      },
+      clear() {
+        state.cameraCalls.push({ preset: null, options: null, cleared: true, playerId: this.id });
+        this.lastCamera = null;
+      },
+    },
   };
 }
 
 export function createEntity(options = {}) {
   const location = options.location || { x: 0, y: 64, z: 0 };
+  const rotation = options.rotation || { x: 0, y: 0 };
   return {
     id: options.id || "entity-1",
     typeId: options.typeId || "minecraft:zombie",
     location: { x: location.x, y: location.y, z: location.z },
+    _rotation: { x: rotation.x, y: rotation.y },
     dimension: createDimension(options.dimension || "minecraft:overworld"),
+    _removed: false,
+    isValid() {
+      return !this._removed;
+    },
+    getRotation() {
+      return { x: this._rotation.x, y: this._rotation.y };
+    },
+    teleport(nextLocation, teleportOptions) {
+      if (this._removed) throw new Error("Entity is removed");
+      const teleport = teleportOptions || {};
+      this.location.x = nextLocation.x;
+      this.location.y = nextLocation.y;
+      this.location.z = nextLocation.z;
+      if (teleport.rotation) {
+        this._rotation.x = teleport.rotation.x;
+        this._rotation.y = teleport.rotation.y;
+      }
+      state.entityTeleports.push({ id: this.id, x: nextLocation.x, y: nextLocation.y, z: nextLocation.z });
+    },
+    remove() {
+      this._removed = true;
+      state.removedEntities.push(this.id);
+      state.entities = state.entities.filter((entity) => entity !== this && entity.id !== this.id);
+    },
+    applyDamage(amount, options) {
+      if (this._removed) throw new Error("Entity is removed");
+      state.damagedEntities.push({ id: this.id, amount, options: options || null });
+    },
   };
 }
 
@@ -274,6 +404,10 @@ export function playerLeaveEvent(player) {
   return { playerId: player.id, playerName: player.name };
 }
 
+export function playerSpawnEvent(player, initialSpawn = true) {
+  return { player, initialSpawn };
+}
+
 export function weatherChangeEvent(newWeather, previousWeather, dimension = "minecraft:overworld") {
   return { dimension, newWeather, previousWeather };
 }
@@ -297,9 +431,50 @@ export const mock = {
     state.failGetAllPlayers = false;
     state.failGetEntities = false;
     state.failPlayerMethods.clear();
+    state.commands = [];
+    state.fovCommands = [];
+    state.blocks = new Map();
+    state.weather = options.weather || "clear";
+    state.nextEntityId = options.nextEntityId || 1000;
+    state.cameraCalls = [];
+    state.playerTeleports = [];
+    state.entityTeleports = [];
+    state.removedEntities = [];
+    state.damagedEntities = [];
+    state.failSpawnEntity = false;
+    state.failSetBlock = false;
     world.getTimeOfDay = getTimeOfDay;
     world.getDay = getDay;
+    world.setTimeOfDay = setTimeOfDay;
     rebuildSignals();
+  },
+
+  get commands() { return state.commands.slice(); },
+  get fovCommands() { return state.fovCommands.slice(); },
+  get cameraCalls() { return state.cameraCalls.slice(); },
+  get playerTeleports() { return state.playerTeleports.slice(); },
+  get entityTeleports() { return state.entityTeleports.slice(); },
+  get removedEntities() { return state.removedEntities.slice(); },
+  get damagedEntities() { return state.damagedEntities.slice(); },
+  get spawnedEntities() { return state.entities.slice(); },
+  get weather() { return state.weather; },
+
+  setBlock(dimension, location, typeId) {
+    state.blocks.set(blockKey(dimension, location), typeId);
+  },
+
+  blockAt(dimension, location) {
+    const typeId = state.blocks.get(blockKey(dimension, location));
+    if (typeId === undefined) return "minecraft:air";
+    return typeId;
+  },
+
+  setFailSpawnEntity(value) {
+    state.failSpawnEntity = value;
+  },
+
+  setFailSetBlock(value) {
+    state.failSetBlock = value;
   },
 
   get messages() {
