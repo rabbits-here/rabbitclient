@@ -10,6 +10,7 @@ if(ANDROID)
 endif()
 
 add_subdirectory(preloader)
+add_subdirectory(replay)
 add_subdirectory(libHttpClient/Build/libHttpClient.Android)
 add_subdirectory(worldtools)
 # Supplies the Discord Social SDK C ABI that libgxcore.so imports. The official

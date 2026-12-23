@@ -1,26 +1,30 @@
 # Rabbit Replay
 
-Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has four honest parts:
+Rabbit Replay is a feature inside Rabbit Client, not a separate app. It has four parts:
 
-1. **Replay library** — import and manage `.rbr` (Rabbit) and `.flrreplay` (opaque) files locally.
-2. **Camera path editor** — real keyframe editing (position, yaw, pitch, FOV, linear/smoothstep
+1. **Native ReplayCore (primary)** — `librabbitreplay.so` records gameplay client-side from
+   any multiplayer server using version-gated, uniquely signature-checked native hooks.
+   No behavior pack, chat command or server change is required. Recordings are `.rbr` files
+   written by the native RBR1 writer. Play in Replay Studio creates an isolated temporary
+   flat replay world and native playback applies recorded player pose, camera follow, time
+   and weather with real in-game Pause/Play, seek, speed and Stop controls. Native rules
+   target Minecraft 1.26.71 ARM64 from BedrockTools v1.5.18 and report `UNAVAILABLE`
+   honestly on other versions or failed signature checks. See
+   [NATIVE_REPLAY_CORE.md](NATIVE_REPLAY_CORE.md).
+2. **Replay library** — import and manage `.rbr` (Rabbit) and `.flrreplay` (opaque) files locally.
+3. **Camera path editor** — real keyframe editing (position, yaw, pitch, FOV, linear/smoothstep
    easing, shortest-angle yaw), path preview, undo/redo, and projects saved separately from the
    recording.
-3. **Script API recorder and playback packs** — the bundled Bedrock behavior pack records
-   player, block, entity, world, time and weather data in a test world and exports a trace.
-   Rabbit Replay Studio imports that trace into `.rbr` and builds a `Rabbit Replay Player`
-   behavior pack that embeds the recording, options and camera keyframes. In Minecraft,
-   `/scriptevent rbr:play` runs real Script API playback: player teleport with rotation, tracked
-   block apply/restore, entity spawn/teleport/hurt/remove, time/weather, free camera and FOV.
-   Studio also provides a local timeline preview (play/pause/stop/step/speed/camera mode).
-4. **Native runtime contract** — no verified native ReplayCore/JNI hook exists. The native
-   playback capability stays `UNAVAILABLE`; no fake native controls are enabled.
+4. **Optional Script API fallback** — the bundled Bedrock behavior pack records player, block,
+   entity, world, time and weather data in a test world and exports a trace. Studio imports
+   that trace into `.rbr`; `Rabbit Replay Player` can still play full block/entity events by
+   teleport in a test world. It is not used by the primary native workflow.
 
-Playback is limited to partial data in the current test world: there is no full world copy,
-no client-only effects, no native hooks and no live launcher→Minecraft channel. Script API
-playback restores tracked blocks, replay entities, input permissions, camera and time on
-`/scriptevent rbr:stop`; back up the test world first. Weather and other world state are
-not restored by the API.
+Native playback currently applies player pose/camera follow, time and weather in the
+isolated temporary world. Blocks and entity events are recorded in the `.rbr` file but are
+not reconstructed by the native build yet; the Script API pack remains the optional fallback
+for those. Native hooks and playback have not been run on a physical ARM64 device in this
+environment. Full Flarial `.flrreplay` files remain opaque.
 
 Read [FEASIBILITY.md](FEASIBILITY.md) for the verified repository findings behind that limit.
 Read [PHASE2_HOOKS.md](PHASE2_HOOKS.md) for the Phase 2 hook investigation, which hooks exist
@@ -64,8 +68,8 @@ Where to find it in the app:
 | Deterministic seek (checkpoint + fast-forward) | Implemented | Unit-tested transport; needs a runtime sink |
 | Local recorder storage | Implemented | Bounded queue, monotonic timestamps, size limit |
 | Verified preloader state (menu/HUD hooks) | Implemented | Real probe of existing hooks; used for status text only. Local submodule patch is byte-identical to `docs/replay/patches/preloader-hook-state.patch` |
-| Mod Menu Replay section (Flarial-style UI) | Implemented | Real sidebar section in the mod menu with the recorder status panel and pack export action; preserves all existing sections |
-| In-game Replay status panel | Implemented | Script API recorder, active recording (honest no-live-link state), last imported event count and duration, partial-data warning, version check |
+| Mod Menu Replay section (Flarial-style UI) | Implemented | Real sidebar section with native ReplayCore status, arm/start/stop recording, and real Pause/Play, ±5/±15 s seek, speed and Stop controls during native playback |
+| In-game Replay status panel | Implemented | Native state, capabilities, signature/version check, live event count, playback position/duration/speed from librabbitreplay.so; Script API fallback stays in Studio |
 | Behavior-pack install / export | Implemented | Bundled pack assets; writes `RabbitReplayRecorder.mcpack` atomically, tries staged direct install into `development_behavior_packs` when writable, and shares with a FileProvider URI grant |
 | Paste chat export import | Implemented | Studio can convert pasted numbered or legacy `RBR|` / `RBR+|` chat lines without saving a file first; missing chunks, conflicting duplicates and damaged data are reported |
 | Paged chat export | Implemented | `/scriptevent rbr:export [start] [end]` sends 1-based chunk ranges with `<seq>/<total>` numbers; full export stays unchanged; out-of-order pages and exact duplicate pages are handled on import |
@@ -77,7 +81,9 @@ Where to find it in the app:
 | In-game recording via Script API behavior pack | Implemented | Partial data in a test world: player/movement flags, nearby entities, blocks, world time/weather; no native hook |
 | In-game playback via Script API playback pack | Implemented | Rabbit Replay Player pack: teleport, blocks with restore, entities, time/weather, free camera/FOV, play/pause/resume/stop/seek/speed via `/scriptevent rbr:*`; test world only |
 | Studio timeline preview | Implemented | Local play/pause/stop/step/speed and camera mode selection; drives the timeline and camera path, not Minecraft |
-| Native ReplayCore in-game playback | **Blocked** | No verified native hook; capability reports unavailable |
+| Native ReplayCore recording (1.26.71 ARM64) | Implemented, device-unverified | `librabbitreplay.so` signature-gated hooks record player/camera pose, nearby actors, time/weather and block-edit events to `.rbr`; no behavior pack, chat command or server change. Reports `UNAVAILABLE` on other versions or failed unique signature checks |
+| Native ReplayCore playback in temporary replay world | Implemented, device-unverified | Studio creates an isolated flat world, spawns at first recorded pose and launches `localWorld`; native playback applies player pose/camera follow, time and weather with in-game transport controls. Block/entity events are not reconstructed natively yet |
+| Script API behavior pack | Optional fallback | Still available in Studio for older versions and full block/entity teleport playback in a test world; not used by the primary native workflow |
 | Replay camera injection / input capture | **Blocked** | No verified native game camera hook; uses Bedrock free camera and `/camera` FOV |
 | `.flrreplay` playback | **Not supported** | Public layout/spec is not published |
 | Add-on recorder behavior pack | Prototype in `tools/replay-addon` | Stable `@minecraft/server` 1.17.0, Minecraft 1.21.60+; records partial data only |

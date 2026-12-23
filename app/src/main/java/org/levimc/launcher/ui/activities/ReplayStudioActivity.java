@@ -55,6 +55,7 @@ import org.levimc.launcher.core.replay.ReplayPlaybackPack;
 import org.levimc.launcher.core.replay.ReplayProject;
 import org.levimc.launcher.core.replay.ReplayProjectEditor;
 import org.levimc.launcher.core.replay.ReplayProjectStore;
+import org.levimc.launcher.core.replay.ReplayPlaybackLauncher;
 import org.levimc.launcher.core.replay.ReplayRecorderStatus;
 import org.levimc.launcher.core.replay.ReplayRecorderStatusStore;
 import org.levimc.launcher.core.replay.ReplayRecoveryResult;
@@ -183,7 +184,7 @@ public final class ReplayStudioActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         catalog = new ReplayCatalog(this);
         projectStore = new ReplayProjectStore(this);
-        runtime = ReplayRuntimeProvider.detect();
+        runtime = ReplayRuntimeProvider.detect(getApplicationContext(), installedMinecraftVersion());
         font = ResourcesCompat.getFont(this, R.font.misans);
         resolveColors();
         importLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -693,7 +694,8 @@ public final class ReplayStudioActivity extends BaseActivity {
         }
         card.addView(recordButton);
 
-        recordNote = textView(getString(R.string.replay_record_unavailable), 12, colorTextSecondary, false);
+        recordNote = textView(getString(caps.getNativeRecording()
+                ? R.string.replay_record_native_note : R.string.replay_record_unavailable), 12, colorTextSecondary, false);
         recordNote.setLineSpacing(dp(2), 1f);
         recordNote.setPadding(0, dp(8), 0, 0);
         card.addView(recordNote);
@@ -1156,7 +1158,24 @@ public final class ReplayStudioActivity extends BaseActivity {
         deleteParams.topMargin = dp(12);
         actions.addView(delete, deleteParams);
         row.addView(actions);
+        if (clip.isRabbitFormat()) {
+            MaterialButton play = actionButton(getString(R.string.replay_play_in_world), Action.SECONDARY,
+                    v -> playInReplayWorld(clip));
+            play.setLayoutParams(heightParams(ViewGroup.LayoutParams.MATCH_PARENT, 42, 8));
+            row.addView(play);
+        }
         return row;
+    }
+
+    private void playInReplayWorld(ReplayClip clip) {
+        GameVersion version = null;
+        try {
+            VersionManager manager = VersionManager.get(this);
+            if (manager != null) version = manager.getSelectedVersion();
+        } catch (Exception ignored) {
+        }
+        ReplayPlaybackLauncher.LaunchResult result = ReplayPlaybackLauncher.launch(this, clip, version);
+        toast(result.getMessage());
     }
 
     private String describeClip(ReplayClip clip) {

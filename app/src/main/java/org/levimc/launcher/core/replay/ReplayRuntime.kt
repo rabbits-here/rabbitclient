@@ -72,6 +72,23 @@ object ReplayRuntimeProvider {
     fun detect(): ReplayRuntime = detect(ReplayHookProbes.PRELOADER)
 
     /**
+     * Returns the native runtime when librabbitreplay.so is loaded and its signature-gated hooks
+     * are installed for [version]. Otherwise returns the honest unavailable runtime.
+     */
+    @JvmStatic
+    fun detect(context: android.content.Context, version: String?): ReplayRuntime {
+        if (!NativeReplayCore.available) return detect(ReplayHookProbes.PRELOADER)
+        val selected = version.orEmpty()
+        val snap = NativeReplayCore.initialize(selected, false)
+        if (snap.hooksInstalled) return NativeReplayRuntime(context.applicationContext, selected)
+        val detail = buildString {
+            append(snap.message.ifBlank { UNAVAILABLE_DETAIL })
+            if (snap.signatures.isNotBlank()) append(" ").append(snap.signatures)
+        }
+        return UnavailableReplayRuntime(detail, snap.hooksInstalled)
+    }
+
+    /**
      * Builds the unavailable runtime and adds what the verified preloader probe really reports.
      * Menu/HUD hook state does not unlock recording or playback, because world data hooks are
      * still missing.
@@ -92,5 +109,9 @@ object ReplayRuntimeProvider {
     fun unavailableDetail(): String = UNAVAILABLE_DETAIL
 
     @JvmStatic
-    fun isNativeBackendAvailable(): Boolean = false
+    fun isNativeBackendAvailable(): Boolean {
+        if (!NativeReplayCore.available) return false
+        val snap = NativeReplayCore.snapshot()
+        return snap.hooksInstalled && snap.playbackHooks
+    }
 }

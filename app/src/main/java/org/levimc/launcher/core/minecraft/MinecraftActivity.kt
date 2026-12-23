@@ -313,6 +313,12 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
             startInbuiltModServices()
         }
         overlayManager?.setActivityActive(true)
+        // Install/verify the native ReplayCore hooks after libminecraftpe.so is loaded and
+        // prepare any replay world that Studio launched.
+        org.levimc.launcher.core.replay.NativeReplayBoot.onMinecraftStarted(
+            applicationContext,
+            intent.getStringExtra("MINECRAFT_VERSION")
+        )
     }
 
     private fun isMouseSource(source: Int): Boolean {

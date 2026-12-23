@@ -66,6 +66,12 @@ public class FlatWorldGenerator {
     }
 
     public static File generateFlatWorld(File worldsDirectory, String worldName, List<BlockLayer> layers, int biomeId, int gameMode) throws IOException {
+        return generateFlatWorld(worldsDirectory, worldName, layers, biomeId, gameMode, 0, -1, 0);
+    }
+
+    /** Creates a flat world with an explicit spawn. Used by isolated replay worlds. */
+    public static File generateFlatWorld(File worldsDirectory, String worldName, List<BlockLayer> layers,
+                                         int biomeId, int gameMode, int spawnX, int spawnYOverride, int spawnZ) throws IOException {
         String safeName = worldName.replaceAll("[^a-zA-Z0-9_\\- ]", "_");
         String folderName = safeName + "_" + System.currentTimeMillis();
         File worldDir = new File(worldsDirectory, folderName);
@@ -79,10 +85,10 @@ public class FlatWorldGenerator {
             for (BlockLayer layer : layers) {
                 totalHeight += layer.count;
             }
-            int spawnY = Math.max(totalHeight + 2, 4);
+            int spawnY = spawnYOverride >= 0 ? spawnYOverride : Math.max(totalHeight + 2, 4);
 
             writeLevelName(worldDir, worldName);
-            writeLevelDat(worldDir, worldName, layers, biomeId, gameMode, spawnY);
+            writeLevelDat(worldDir, worldName, layers, biomeId, gameMode, spawnX, spawnY, spawnZ);
 
             File levelDat = new File(worldDir, "level.dat");
             File levelDatOld = new File(worldDir, "level.dat_old");
@@ -120,7 +126,7 @@ public class FlatWorldGenerator {
         }
     }
 
-    private static void writeLevelDat(File worldDir, String worldName, List<BlockLayer> layers, int biomeId, int gameMode, int spawnY) throws IOException {
+    private static void writeLevelDat(File worldDir, String worldName, List<BlockLayer> layers, int biomeId, int gameMode, int spawnX, int spawnY, int spawnZ) throws IOException {
         Map<String, NbtTag> compound = new LinkedHashMap<>();
 
         long currentTime = System.currentTimeMillis() / 1000;
@@ -132,9 +138,9 @@ public class FlatWorldGenerator {
         compound.put("GameType", new NbtTag(NbtTag.TAG_INT, "GameType", gameMode));
         compound.put("Generator", new NbtTag(NbtTag.TAG_INT, "Generator", 2));
         compound.put("RandomSeed", new NbtTag(NbtTag.TAG_LONG, "RandomSeed", seed));
-        compound.put("SpawnX", new NbtTag(NbtTag.TAG_INT, "SpawnX", 0));
+        compound.put("SpawnX", new NbtTag(NbtTag.TAG_INT, "SpawnX", spawnX));
         compound.put("SpawnY", new NbtTag(NbtTag.TAG_INT, "SpawnY", spawnY));
-        compound.put("SpawnZ", new NbtTag(NbtTag.TAG_INT, "SpawnZ", 0));
+        compound.put("SpawnZ", new NbtTag(NbtTag.TAG_INT, "SpawnZ", spawnZ));
 
         compound.put("FlatWorldLayers", new NbtTag(NbtTag.TAG_STRING, "FlatWorldLayers", flatLayersJson));
         compound.put("Difficulty", new NbtTag(NbtTag.TAG_INT, "Difficulty", 2));

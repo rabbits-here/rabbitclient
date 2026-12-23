@@ -11,7 +11,6 @@
     <string name="replay_native_unavailable">Not available</string>
     <string name="replay_record_title">Record next world</string>
     <string name="replay_record_button">Arm recording</string>
-    <string name="replay_record_unavailable">In-game recording runs in the behavior pack. Install the recorder pack, enable it in the world, then run /scriptevent rbr:start and /scriptevent rbr:stop in Minecraft chat. Native hooks are not present.</string>
     <string name="replay_recover_button">Recover incomplete recordings</string>
     <string name="replay_recover_none">No incomplete recordings were found.</string>
     <string name="replay_recover_done">Recovered %1$d events from an incomplete recording.</string>
@@ -20,7 +19,7 @@
     <string name="replay_library_import">Import replay</string>
     <string name="replay_library_empty">No replays yet. Import a .flrreplay, .rbr or add-on .rbrtrace file to start.</string>
     <string name="replay_library_opaque">Flarial .flrreplay file. Import only; Rabbit cannot play this format.</string>
-    <string name="replay_library_playable">Rabbit .rbr recording. Open it to preview the timeline, edit camera keyframes and build a playback pack.</string>
+    <string name="replay_library_playable">Rabbit .rbr recording. Play it in an isolated temporary replay world with native ReplayCore, or open the editor for timeline preview, camera keyframes and the optional Script API pack.</string>
     <string name="replay_library_invalid">This .rbr file is damaged: %1$s</string>
     <string name="replay_open_editor">Open editor</string>
     <string name="replay_delete">Delete</string>
@@ -47,7 +46,7 @@
     <string name="replay_playback_info">Start %1$s · speed %2$sx · camera %3$s. Pack plays in Minecraft; test world only.</string>
     <string name="replay_playback_camera_button">Camera mode: %1$s</string>
     <string name="replay_playback_camera_changed">Playback pack camera mode: %1$s</string>
-    <string name="replay_script_api_available">Script API recorder and playback: Available with the behavior pack (partial data, test world only).</string>
+    <string name="replay_script_api_available">Optional Script API fallback: behavior-pack recorder and playback (partial data, test world only). Not used by the primary native workflow.</string>
     <string name="replay_status_playback_pack">Playback pack saved: %1$s</string>
     <string name="replay_playback_speed_set">Preview and playback pack speed: %1$sx</string>
     <string name="replay_play">Play</string>
@@ -87,7 +86,7 @@
     <string name="replay_inbuilt_status">Script API recorder and playback</string>
     <string name="replay_nav_title">Replay</string>
     <string name="replay_recorder_title">Recorder status</string>
-    <string name="replay_recorder_subtitle">Bedrock Script API add-on recorder. It records partial data only.</string>
+    <string name="replay_recorder_subtitle">Optional Script API fallback. Primary recording uses the native ReplayCore; this add-on remains for older versions and manual traces.</string>
     <string name="replay_status_recorder_label">Script API recorder</string>
     <string name="replay_status_live_unavailable">Live state is unavailable. Start, stop, status and export run in Minecraft chat. Event count and duration come from the last imported trace.</string>
     <string name="replay_status_active_label">Active recording</string>
@@ -122,4 +121,26 @@
     <string name="replay_guide_title">Rabbit Replay add-on help</string>
     <string name="replay_guide_text">RECORD&#10;1. Tap "Install or export behavior pack". Rabbit writes RabbitReplayRecorder.mcpack and installs it into the Minecraft development_behavior_packs folder when that folder is writable. Otherwise open the shared file with Minecraft or copy it into the folder manually.&#10;&#10;2. In Minecraft, edit a test world, enable Rabbit Replay Recorder under Behavior Packs, and turn Activate Cheats on. Minecraft Bedrock 1.21.60 or newer is required.&#10;&#10;3. In chat run: /scriptevent rbr:start. Move, jump, edit blocks and let mobs move. Then run /scriptevent rbr:stop.&#10;&#10;4. Run /scriptevent rbr:export to print the trace, or /scriptevent rbr:export 1 20 for a chunk range. Copy every line that starts with RBR| or RBR+|.&#10;&#10;5. Return to Rabbit Replay Studio and tap "Import replay" to pick a .rbrtrace file, or "Paste chat export".&#10;&#10;PLAY IN MINECRAFT&#10;6. Open an imported or recorded .rbr replay in Studio, choose camera mode and start time, then tap "Install / export playback pack". Enable Rabbit Replay Player in a backed-up test world.&#10;&#10;7. Run /scriptevent rbr:play. Control playback with rbr:pause, rbr:resume, rbr:seek &lt;ms&gt;, rbr:speed &lt;x&gt;, rbr:camera &lt;first_person|free|keyframes|off&gt;, rbr:playinfo and rbr:stop.&#10;&#10;8. Playback teleports the player, applies tracked block edits, spawns/moves/removes nearby entities, sets time/weather and uses the free camera. rbr:stop restores changed blocks, replay entities, input, camera and time. Use a test world and back it up first. Partial data only: no full world copy, no client-only effects.</string>
     <string name="replay_open_studio">Open Rabbit Replay Studio</string>
+    <string name="replay_play_in_world">Play in temporary replay world</string>
+    <string name="replay_record_native_note">Native ReplayCore is ready. Arm recording before joining any supported multiplayer server, or press Arm inside a world. Leaving the world finalizes the .rbr file. No behavior pack, chat command or server change is used.</string>
+    <string name="replay_record_unavailable">Native ReplayCore is not active for this version or device. It needs Minecraft 1.26.71 ARM64 with unique runtime signature matches. The Script API behavior pack stays available as an optional fallback.</string>
+    <string name="replay_native_panel_subtitle">Native replay recording and playback. No behavior pack or chat command is required.</string>
+    <string name="replay_native_state_label">Native ReplayCore state</string>
+    <string name="replay_native_capabilities_label">Native capabilities</string>
+    <string name="replay_native_capabilities_value">Record: %1$s · Play: %2$s · Version: %3$s</string>
+    <string name="replay_yes">yes</string>
+    <string name="replay_no">no</string>
+    <string name="replay_native_status_label">Native status</string>
+    <string name="replay_native_playback_label">Playback</string>
+    <string name="replay_native_playback_value">%1$s / %2$s · speed %3$sx</string>
+    <string name="replay_native_restart_button">Arm new recording</string>
+    <string name="replay_native_arm_ok">Recording armed or started by native ReplayCore.</string>
+    <string name="replay_native_stop_record_button">Stop and finalize recording</string>
+    <string name="replay_native_finalize_requested">Native ReplayCore is finalizing the recording.</string>
+    <string name="replay_native_nothing_to_stop">No native recording is active.</string>
+    <string name="replay_native_controls_title">Playback controls</string>
+    <string name="replay_native_controls_subtitle">Pause, seek and speed control the native ReplayCore in the temporary replay world. Leaving the world ends playback.</string>
+    <string name="replay_native_not_playing">No native replay is loaded. Open a .rbr in Replay Studio and tap Play in temporary replay world.</string>
+    <string name="replay_native_stop_playback">Stop replay playback</string>
+    <string name="replay_native_stopped">Native replay playback stopped. Exit the temporary replay world when ready.</string>
 </resources>

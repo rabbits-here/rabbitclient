@@ -1,5 +1,11 @@
 # Rabbit Replay — feasibility gate
 
+> Phase 5 update: the native ReplayCore described here is now implemented in
+> `app/src/main/cpp/replay` with MIT BedrockTools v1.5.18 signatures for Minecraft 1.26.71
+> ARM64. See [NATIVE_REPLAY_CORE.md](NATIVE_REPLAY_CORE.md) for the hook set, temporary replay
+> world flow and honest device-verification limits. The findings below remain the historical
+> Phase 1 gate for the preloader-only state.
+
 Checked on branch base `main` at `550eb2d` (then merged into `feat/rabbit-replay-core`).
 Everything below comes from reading this checkout. No offsets, JNI names or packet IDs were guessed.
 
