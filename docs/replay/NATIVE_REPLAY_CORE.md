@@ -109,32 +109,81 @@ CometwoGaming fork; also checked public baritone-bedrock and BedrockLua mods:
   `Dimension.spawnEntity` as unavailable until BlockSource/Spawner signatures are verified.
 - baritone-bedrock targets Windows 26.70 with different ABI offsets and a different
   signature/profile system; its vtable offsets cannot be applied to Android 1.26.71.
+- LeviLamina (Windows C++ mod loader) headers declare source-level interfaces:
+  `ActorFactory::createSpawnedActor`, `ActorManager::addActorEntity`,
+  `ILevel::removeActorAndTakeEntity`, `IBlockSource::setBlock` / `removeBlock`. They are
+  C++ declarations only. No 1.26.71 Android ARM64 mangled symbol, vtable slot, class layout
+  or callable address is verified for them, so Rabbit does not call them.
+- Open-source clients and protocol projects checked:
+  - Horion: CC BY-NC 4.0, old Windows SDK, no verified 1.26.71 Android signatures.
+  - Ambrosial: GPL-3.0 Windows launcher, not a protocol/SDK source.
+  - CloudburstMC/Protocol: Apache-2.0 Java Bedrock protocol library; has `UpdateBlock`,
+    add/remove actor packets. No offline local-world reconstruction.
+  - PrismarineJS/bedrock-protocol: MIT JavaScript protocol library, same packet support.
+  - pmmp/BedrockProtocol: LGPL-3.0 PHP protocol library, same packet support.
+  - ViaBedrock: GPL-3.0 protocol addon, actor/block packet support, no local replay.
+  - Geyser: MIT Bedrock-Java bridge, live translation only.
+  - BedrockReplay: MIT proxy/viewer, server-served replay, not local world reconstruction.
+  - Playback (wo55555): AGPL-3.0 Windows x64 LeviLamina mod; records client-visible state
+    and reconstructs an isolated replay world using Windows native functions. Its code is
+    not reusable for Android 1.26.71 and its AGPL license cannot be copied into Rabbit.
+- Offline reconstruction from recorded `.rbr` data is safe for data: the engine already
+  rebuilds deterministic block and entity frames without touching the live world. It cannot
+  be applied to a live Bedrock world offline because no verified native spawn/remove or
+  block-mutation function exists for this binary. Reconstructing an external world file
+  (LevelDB) would need a verified Bedrock chunk/actor serializer for 1.26.71 and is not
+  available; Behavior Packs are not used as the primary engine.
 
 Therefore this build does not write arbitrary game memory and does not invent signatures.
 The engine prepares and validates block and entity reconstruction data. The runtime applies
 player pose/camera, time and weather natively; it reports
-`entityReconstruction=unsupported` and `blockReconstruction=unsupported`. The `.rbr` file
-still contains those events for the optional Script API fallback or a future verified
-runtime adapter.
+`entityReconstruction=unsupported` and `blockReconstruction=unsupported` with explicit
+reason fields. The `.rbr` file still contains those events for the optional Script API
+fallback or a future verified runtime adapter.
+
+### Phase 4.4 runtime diagnostics
+
+- Native `statusText()` adds `targetVersion`, `minecraftModule` (path, base, end, file size,
+  executable segment count of the loaded `libminecraftpe.so`), reconstruction reason fields,
+  and `playbackFramesLogged`.
+- Logcat tag `RabbitReplay` now records: bootstrap version/build/device (Kotlin), module
+  facts and every initialize failure, hook install result, recording arm/start/progress/
+  finalize, `preparePlayback` counts, `startPlayback`, throttled once-per-second playback
+  frames (position, state, speed, time, weather, frame entity/block counts, reconstruction
+  status), pause/resume/seek/speed/stop.
+- `writeDiagnostics(path)` writes an atomic status snapshot with module facts. Kotlin calls
+  it into `Android/data/org.rabbit.client/files/diagnostics/rabbit-replay-status.txt` at
+  Minecraft start, after initialize, after playback prepare and after each playback or
+  recording action.
+- `installCrashHandler(path)` is installed only in the `diagnostic` build type. It writes
+  `rabbit-replay-crash.log` on SIGSEGV/SIGABRT/SIGBUS/SIGILL/SIGFPE with signal, fault
+  address, pid, and an unwind backtrace with module and offset, then re-raises the default
+  signal.
+- `tools/replay/collect_device_evidence.sh` collects device/version info, logcat, crash
+  buffer, replays and diagnostics. It has not been run against a device.
 
 ### Phase 4.3 validation status
 
 - **Native host tests (verified here):** 167 checks pass covering parsing, event ordering,
   player/world interpolation, entity reconstruction data, block reconstruction data,
   playback lifecycle, corrupt recordings and malformed payloads.
-- **Android build and JVM unit tests:** run in this phase; see final report.
+- **Android build and JVM unit tests:** see phase report.
 - **Device validation: UNTESTED.** No physical Android device, adb or `libminecraftpe.so`
-  exists in this environment. A diagnostic APK build type (`diagnostic`) is added with
-  logcat tag `RabbitReplay`. The exact device procedure is in
-  `docs/replay/PHASE_4_3_DEVICE_VALIDATION.md`.
+  exists in this environment. The `diagnostic` build type includes logcat tag `RabbitReplay`,
+  native crash capture and status snapshots. Device procedures:
+  - Phase 4.3: `docs/replay/PHASE_4_3_DEVICE_VALIDATION.md`
+  - Phase 4.4: `docs/replay/PHASE_4_4_DEVICE_VALIDATION.md` with
+    `tools/replay/collect_device_evidence.sh`
 - `statusText()` exposes `playbackEntityTracks`, `playbackBlockChanges`, `frameEntities`,
-  `frameBlocks`, `entityReconstruction` and `blockReconstruction` for device diagnostics.
+  `frameBlocks`, `entityReconstruction`, `blockReconstruction`, their reason fields,
+  `minecraftModule` and `playbackFramesLogged` for device diagnostics.
 
 ## JNI contract
 
 `NativeReplayCore.initialize(version, force)`, `snapshot()`, `startRecording(path, headerJson)`,
 `cancelArmedRecording()`, `stopAndFinalizeRecording()`, `preparePlayback(path)`,
-`setPaused(bool)`, `seekToMs(ms)`, `setSpeed(x)`, `stopPlayback()`.
+`setPaused(bool)`, `seekToMs(ms)`, `setSpeed(x)`, `stopPlayback()`,
+`nativeWriteDiagnostics(path)`, `nativeInstallCrashHandler(path)`.
 
 Recordings use the existing `ReplayFormat` `.rbr` layout. `ReplayStudioActivity` can list,
 play, edit camera keyframes and inspect them; the in-game panel drives live native state.

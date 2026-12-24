@@ -5,8 +5,11 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
+#include <ctime>
 #include <cstring>
 #include <dlfcn.h>
 #include <elf.h>
@@ -16,7 +19,10 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <signal.h>
 #include <string>
+#include <ucontext.h>
+#include <unwind.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <unordered_map>
@@ -485,6 +491,191 @@ constexpr size_t kOffNameInfoFullName = 0x48;
 constexpr size_t kOffHashedStringKind = 0x20;
 constexpr size_t kOffHashedStringData = 0x8;
 
+struct MinecraftModule {
+    bool loaded = false;
+    std::string path;
+    uintptr_t base = 0;
+    uintptr_t end = 0;
+    uint64_t fileSize = 0;
+    int executableSegments = 0;
+};
+
+MinecraftModule inspectMinecraftModule() {
+    MinecraftModule out;
+    struct Scan { MinecraftModule* out; } scan{&out};
+    dl_iterate_phdr([](dl_phdr_info* info, size_t, void* data) -> int {
+        auto* scan = static_cast<Scan*>(data);
+        const std::string_view path = info->dlpi_name ? info->dlpi_name : "";
+        const auto filename = path.substr(path.find_last_of('/') + 1);
+        if (filename != "libminecraftpe.so") return 0;
+        scan->out->loaded = true;
+        scan->out->path.assign(path);
+        scan->out->base = static_cast<uintptr_t>(info->dlpi_addr);
+        uintptr_t lowest = ~static_cast<uintptr_t>(0);
+        uintptr_t highest = 0;
+        for (ElfW(Half) index = 0; index < info->dlpi_phnum; ++index) {
+            const auto& header = info->dlpi_phdr[index];
+            if (header.p_type != PT_LOAD) continue;
+            const uintptr_t start = info->dlpi_addr + header.p_vaddr;
+            const uintptr_t finish = start + header.p_memsz;
+            if (start < lowest) lowest = start;
+            if (finish > highest) highest = finish;
+            if (header.p_flags & PF_X) scan->out->executableSegments++;
+            if (header.p_filesz > scan->out->fileSize) {
+                scan->out->fileSize = header.p_offset + header.p_filesz;
+            }
+        }
+        if (lowest <= highest) {
+            scan->out->base = lowest;
+            scan->out->end = highest;
+        }
+        if (!scan->out->path.empty()) {
+            struct stat st{};
+            if (::stat(scan->out->path.c_str(), &st) == 0 && st.st_size > 0) {
+                scan->out->fileSize = static_cast<uint64_t>(st.st_size);
+            }
+        }
+        return 1;
+    }, &scan);
+    return out;
+}
+
+std::string formatMinecraftModule(const MinecraftModule& module) {
+    if (!module.loaded) return "loaded=0";
+    char buffer[512];
+    std::snprintf(buffer, sizeof(buffer), "loaded=1;path=%s;base=0x%llx;end=0x%llx;fileBytes=%llu;execSegments=%d",
+                  module.path.c_str(), static_cast<unsigned long long>(module.base),
+                  static_cast<unsigned long long>(module.end), static_cast<unsigned long long>(module.fileSize),
+                  module.executableSegments);
+    return buffer;
+}
+
+// ---------------------------------------------------------------------------
+// Fatal-signal crash log (diagnostic builds only; installed by JNI call)
+// ---------------------------------------------------------------------------
+
+constexpr size_t kCrashLogMaxBytes = 16 * 1024;
+constexpr int kCrashMaxFrames = 32;
+int g_crashFd = -1;
+bool g_crashHandlerInstalled = false;
+char g_crashAltStack[64 * 1024];
+
+void crashAppend(char*& cursor, char* end, const char* text) {
+    if (!text) return;
+    while (*text && cursor < end) *cursor++ = *text++;
+}
+
+void crashAppendInt(char*& cursor, char* end, long long value) {
+    char digits[32];
+    int length = 0;
+    unsigned long long magnitude = value < 0 ? static_cast<unsigned long long>(-(value + 1)) + 1ULL
+                                             : static_cast<unsigned long long>(value);
+    do {
+        digits[length++] = static_cast<char>('0' + (magnitude % 10ULL));
+        magnitude /= 10ULL;
+    } while (magnitude != 0ULL && length < 31);
+    if (value < 0) crashAppend(cursor, end, "-");
+    while (length > 0 && cursor < end) *cursor++ = digits[--length];
+}
+
+void crashAppendHex(char*& cursor, char* end, uintptr_t value) {
+    static const char kHex[] = "0123456789abcdef";
+    crashAppend(cursor, end, "0x");
+    bool started = false;
+    for (int shift = static_cast<int>(sizeof(uintptr_t) * 8) - 4; shift >= 0; shift -= 4) {
+        const unsigned digit = (value >> shift) & 0xfU;
+        if (digit != 0 || started || shift == 0) {
+            started = true;
+            if (cursor < end) *cursor++ = kHex[digit];
+        }
+    }
+}
+
+struct CrashUnwindState {
+    char* cursor;
+    char* end;
+    int frames;
+};
+
+_Unwind_Reason_Code crashUnwindFrame(_Unwind_Context* context, void* data) {
+    auto* state = static_cast<CrashUnwindState*>(data);
+    if (state->frames >= kCrashMaxFrames) return _URC_END_OF_STACK;
+    const uintptr_t pc = static_cast<uintptr_t>(_Unwind_GetIP(context));
+    if (pc == 0) return _URC_END_OF_STACK;
+    crashAppend(state->cursor, state->end, "frame ");
+    crashAppendInt(state->cursor, state->end, state->frames);
+    crashAppend(state->cursor, state->end, " pc=");
+    crashAppendHex(state->cursor, state->end, pc);
+    Dl_info info{};
+    if (::dladdr(reinterpret_cast<void*>(pc), &info) != 0 && info.dli_fname) {
+        const char* name = info.dli_fname;
+        const char* slash = name;
+        for (const char* p = name; *p; ++p) {
+            if (*p == '/') slash = p + 1;
+        }
+        crashAppend(state->cursor, state->end, " module=");
+        crashAppend(state->cursor, state->end, slash);
+        crashAppend(state->cursor, state->end, " offset=");
+        crashAppendHex(state->cursor, state->end, pc - reinterpret_cast<uintptr_t>(info.dli_fbase));
+        if (info.dli_sname) {
+            crashAppend(state->cursor, state->end, " symbol=");
+            crashAppend(state->cursor, state->end, info.dli_sname);
+        }
+    }
+    crashAppend(state->cursor, state->end, "\n");
+    state->frames++;
+    return _URC_NO_REASON;
+}
+
+void crashSignalHandler(int signal, siginfo_t* info, void*) {
+    const int fd = g_crashFd;
+    if (fd >= 0) {
+        char buffer[kCrashLogMaxBytes];
+        char* cursor = buffer;
+        char* end = buffer + sizeof(buffer) - 1;
+        crashAppend(cursor, end, "\n=== RabbitReplay native crash ===\n");
+        const time_t now = ::time(nullptr);
+        crashAppend(cursor, end, "time=");
+        crashAppendInt(cursor, end, static_cast<long long>(now));
+        crashAppend(cursor, end, " signal=");
+        crashAppendInt(cursor, end, signal);
+        const char* name = "?";
+        switch (signal) {
+            case SIGSEGV: name = "SIGSEGV"; break;
+            case SIGABRT: name = "SIGABRT"; break;
+            case SIGBUS: name = "SIGBUS"; break;
+            case SIGILL: name = "SIGILL"; break;
+            case SIGFPE: name = "SIGFPE"; break;
+            default: break;
+        }
+        crashAppend(cursor, end, " name=");
+        crashAppend(cursor, end, name);
+        crashAppend(cursor, end, " pid=");
+        crashAppendInt(cursor, end, static_cast<long long>(::getpid()));
+        if (info) {
+            crashAppend(cursor, end, " fault=");
+            crashAppendHex(cursor, end, reinterpret_cast<uintptr_t>(info->si_addr));
+        }
+        crashAppend(cursor, end, "\n");
+        CrashUnwindState state{cursor, end, 0};
+        _Unwind_Backtrace(crashUnwindFrame, &state);
+        cursor = state.cursor;
+        crashAppend(cursor, end, "=== end crash ===\n");
+        const size_t length = static_cast<size_t>(cursor - buffer);
+        size_t written = 0;
+        while (written < length) {
+            const ssize_t result = ::write(fd, buffer + written, length - written);
+            if (result <= 0) break;
+            written += static_cast<size_t>(result);
+        }
+    }
+    struct sigaction action{};
+    action.sa_handler = SIG_DFL;
+    sigemptyset(&action.sa_mask);
+    ::sigaction(signal, &action, nullptr);
+    ::raise(signal);
+}
+
 struct Vec3Raw { float x, y, z; };
 struct Vec2Raw { float x, y; };
 static_assert(sizeof(Vec3Raw) == 0x0C, "Vec3 ABI must match BedrockTools sdk::Vec3");
@@ -589,6 +780,11 @@ struct ReplayCore::Impl {
     int lastAppliedTimeTicks = -1;
     size_t lastFrameBlocks = 0;
     size_t lastFrameEntities = 0;
+    std::string moduleInfo;
+    int64_t lastPlaybackLogUs = -1000000;
+    int64_t lastRecordLogUs = -1000000;
+    int playbackFramesLogged = 0;
+    int recordProgressLogged = 0;
 
     uintptr_t clientInstance = 0;
     uintptr_t localPlayer = 0;
@@ -1009,9 +1205,14 @@ std::string ReplayCore::Impl::statusLocked() {
     out += line("frameEntities", std::to_string(lastFrameEntities));
     out += line("frameBlocks", std::to_string(lastFrameBlocks));
     out += line("entityReconstruction", "unsupported");
+    out += line("entityReconstructionReason", "no source-verified actor spawn or remove function for 1.26.71 ARM64");
     out += line("blockReconstruction", "unsupported");
+    out += line("blockReconstructionReason", "no source-verified BlockSource::setBlock or removeBlock function for 1.26.71 ARM64");
+    out += line("playbackFramesLogged", std::to_string(playbackFramesLogged));
     out += line("speed", formatFloat(speed));
+    out += line("targetVersion", kTargetMinecraftVersion);
     out += line("version", version);
+    out += line("minecraftModule", moduleInfo.empty() ? "loaded=0" : moduleInfo);
     out += line("signatures", signatureNote);
     out += line("recordingPath", recordingPath);
     out += line("playbackPath", playbackPath);
@@ -1216,6 +1417,18 @@ void ReplayCore::Impl::onClientUpdateHook(void* client) {
         }
         applyPlaybackLocked(player, playing || paused ? (playing ? positionUs : playbackPositionUs) : positionUs);
         if (playing || paused) playbackPositionUs = positionUs;
+        const int64_t logNowUs = nowUs();
+        if (logNowUs - lastPlaybackLogUs >= 1000000) {
+            lastPlaybackLogUs = logNowUs;
+            playbackFramesLogged++;
+            RLOG(INFO, "playback positionMs=%lld durationMs=%lld state=%s speed=%.2f "
+                 "timeTicks=%d rain=%.2f lightning=%.2f frameEntities=%zu frameBlocks=%zu "
+                 "entityReconstruction=unsupported blockReconstruction=unsupported",
+                 static_cast<long long>(playbackPositionUs / 1000),
+                 static_cast<long long>(playback.durationUs / 1000),
+                 playing ? "PLAYING" : "PAUSED", static_cast<double>(speed), playbackTimeTicks,
+                 playbackRain, playbackLightning, lastFrameEntities, lastFrameBlocks);
+        }
         return;
     }
 
@@ -1227,6 +1440,14 @@ void ReplayCore::Impl::onClientUpdateHook(void* client) {
         recordPose(player);
         recordWorld(player);
         recordEntities(player);
+        const int64_t logNowUs = nowUs();
+        if (logNowUs - lastRecordLogUs >= 5000000) {
+            lastRecordLogUs = logNowUs;
+            recordProgressLogged++;
+            RLOG(INFO, "recording progress events=%d elapsedMs=%lld knownActors=%zu path=%s",
+                 recordedEvents, static_cast<long long>(elapsedRecordUs() / 1000), knownActors.size(),
+                 recordingPath.c_str());
+        }
         return;
     }
 
@@ -1281,13 +1502,18 @@ std::string ReplayCore::initialize(const std::string& minecraftVersion, bool for
     impl_->initialized = true;
     impl_->message = "Native ReplayCore needs Minecraft Bedrock 1.26.71 ARM64 signature rules.";
     impl_->signatureNote.clear();
+    impl_->moduleInfo = formatMinecraftModule(inspectMinecraftModule());
     impl_->resetRuntimeMessage("UNAVAILABLE", impl_->message);
+    RLOG(INFO, "initialize version=%s target=%s module=%s", minecraftVersion.empty() ? "unknown" : minecraftVersion.c_str(),
+         kTargetMinecraftVersion, impl_->moduleInfo.c_str());
     if (minecraftVersion.rfind(kTargetMinecraftVersion, 0) != 0) {
         impl_->message = "Native ReplayCore has signature rules only for Minecraft " +
             std::string(kTargetMinecraftVersion) + " (installed: " +
             (minecraftVersion.empty() ? "unknown" : minecraftVersion) +
             "). It does not guess addresses for other versions. The Script API pack remains optional.";
         impl_->resetRuntimeMessage("UNAVAILABLE", impl_->message);
+        RLOG(WARN, "initialize rejected: version=%s target=%s",
+             minecraftVersion.empty() ? "unknown" : minecraftVersion.c_str(), kTargetMinecraftVersion);
         return impl_->statusLocked();
     }
     const ResolvedSignatures resolved = resolveSignatures();
@@ -1302,6 +1528,8 @@ std::string ReplayCore::initialize(const std::string& minecraftVersion, bool for
             std::string(kTargetMinecraftVersion) + " signatures on this build: " +
             resolved.missingRequired + ". Hooks were not installed.";
         impl_->resetRuntimeMessage("UNAVAILABLE", impl_->message);
+        RLOG(ERROR, "initialize failed missingRequired=%s duplicate=%s module=%s",
+             resolved.missingRequired.c_str(), resolved.duplicate.c_str(), impl_->moduleInfo.c_str());
         return impl_->statusLocked();
     }
     auto address = [&](const char* name) -> uintptr_t {
@@ -1433,6 +1661,8 @@ bool ReplayCore::startRecording(const std::string& path, const std::string& head
     if (!impl_->hooksInstalled || !impl_->recordingHooksReady) {
         impl_->resetRuntimeMessage("UNAVAILABLE", impl_->message.empty()
             ? "Native ReplayCore is not ready." : impl_->message);
+        RLOG(WARN, "startRecording rejected hooks=%d recordingReady=%d", impl_->hooksInstalled ? 1 : 0,
+             impl_->recordingHooksReady ? 1 : 0);
         return false;
     }
     if (impl_->playbackLoaded) {
@@ -1451,6 +1681,7 @@ bool ReplayCore::startRecording(const std::string& path, const std::string& head
     impl_->recordingHeader = headerJson;
     impl_->armed = true;
     impl_->resetRuntimeMessage("ARMED", "Recording is armed for the next world. Join a server or load a world; it finalizes when you leave.");
+    RLOG(INFO, "recording armed path=%s", path.c_str());
     return true;
 }
 
@@ -1521,6 +1752,8 @@ bool ReplayCore::setPaused(bool pause) {
         impl_->playing = false;
         impl_->paused = true;
         impl_->resetRuntimeMessage("PAUSED", "Replay paused.");
+        RLOG(INFO, "playback paused positionMs=%lld frameEntities=%zu frameBlocks=%zu",
+             static_cast<long long>(impl_->playbackPositionUs / 1000), impl_->lastFrameEntities, impl_->lastFrameBlocks);
     } else {
         if (impl_->playing) return true;
         if (impl_->paused) {
@@ -1529,6 +1762,8 @@ bool ReplayCore::setPaused(bool pause) {
             impl_->playing = true;
             impl_->paused = false;
             impl_->resetRuntimeMessage("PLAYING", "Playing native replay in the temporary replay world.");
+            RLOG(INFO, "playback resumed positionMs=%lld speed=%.2f",
+                 static_cast<long long>(impl_->playbackPositionUs / 1000), static_cast<double>(impl_->speed));
         } else if (impl_->state == "LOADING") {
             // The world is still loading; playback starts when the player exists.
             return true;
@@ -1549,6 +1784,8 @@ bool ReplayCore::seekToMs(int64_t positionMs) {
         impl_->playClock = std::chrono::steady_clock::now();
     }
     if (impl_->localPlayer) impl_->applyPlaybackLocked(impl_->localPlayer, targetUs);
+    RLOG(INFO, "playback seek positionMs=%lld frameEntities=%zu frameBlocks=%zu",
+         static_cast<long long>(targetUs / 1000), impl_->lastFrameEntities, impl_->lastFrameBlocks);
     return true;
 }
 
@@ -1562,6 +1799,8 @@ bool ReplayCore::setSpeed(float newSpeed) {
         impl_->playClock = std::chrono::steady_clock::now();
     }
     impl_->speed = clamped;
+    RLOG(INFO, "playback speed=%.2f positionMs=%lld", static_cast<double>(clamped),
+         static_cast<long long>(impl_->playbackPositionUs / 1000));
     return true;
 }
 
@@ -1576,6 +1815,8 @@ bool ReplayCore::stopPlayback() {
     if (impl_->state != "UNAVAILABLE") {
         impl_->resetRuntimeMessage("IDLE", "Replay playback stopped. Exit the temporary replay world when ready.");
     }
+    RLOG(INFO, "playback stopped path=%s playbackFramesLogged=%d", impl_->playbackPath.c_str(),
+         impl_->playbackFramesLogged);
     return true;
 }
 
@@ -1599,6 +1840,81 @@ void ReplayCore::onStopDestroyBlock(void* gameMode, const void* position) {
 void ReplayCore::onStartBuildBlock(void* gameMode, const void* position, uint8_t face) {
     if (impl_->startBuildGameOrig) impl_->startBuildGameOrig(gameMode, position, face, 0);
     impl_->recordBlock(position, "place");
+}
+
+bool ReplayCore::writeDiagnostics(const std::string& path) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
+    if (path.empty()) return false;
+    const std::string tempPath = path + ".tmp";
+    FILE* file = ::fopen(tempPath.c_str(), "wb");
+    if (!file) {
+        RLOG(WARN, "writeDiagnostics open failed path=%s errno=%d", tempPath.c_str(), errno);
+        return false;
+    }
+    const int64_t epochMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    impl_->moduleInfo = formatMinecraftModule(inspectMinecraftModule());
+    std::string text = "RabbitReplay diagnostics v1\n";
+    text += "epochMs=" + std::to_string(epochMs) + "\n";
+    text += "module=" + (impl_->moduleInfo.empty() ? std::string("loaded=0") : impl_->moduleInfo) + "\n";
+    text += "--- status ---\n";
+    text += impl_->statusLocked();
+    const bool wrote = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    const bool flushed = std::fflush(file) == 0;
+    const bool closed = std::fclose(file) == 0;
+    if (!wrote || !flushed || !closed) {
+        ::unlink(tempPath.c_str());
+        RLOG(WARN, "writeDiagnostics write failed path=%s", path.c_str());
+        return false;
+    }
+    if (::rename(tempPath.c_str(), path.c_str()) != 0) {
+        ::unlink(tempPath.c_str());
+        RLOG(WARN, "writeDiagnostics rename failed path=%s errno=%d", path.c_str(), errno);
+        return false;
+    }
+    RLOG(INFO, "diagnostics written path=%s state=%s hooks=%d entityReconstruction=unsupported blockReconstruction=unsupported",
+         path.c_str(), impl_->state.c_str(), impl_->hooksInstalled ? 1 : 0);
+    return true;
+}
+
+bool ReplayCore::installCrashHandler(const std::string& path) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
+    if (path.empty()) return false;
+    if (g_crashHandlerInstalled) return true;
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) {
+        RLOG(WARN, "crash handler open failed path=%s errno=%d", path.c_str(), errno);
+        return false;
+    }
+    g_crashFd = fd;
+    stack_t stack{};
+    stack.ss_sp = g_crashAltStack;
+    stack.ss_size = sizeof(g_crashAltStack);
+    stack.ss_flags = 0;
+    if (::sigaltstack(&stack, nullptr) != 0) {
+        RLOG(WARN, "crash handler sigaltstack failed errno=%d", errno);
+        ::close(g_crashFd);
+        g_crashFd = -1;
+        return false;
+    }
+    struct sigaction action{};
+    action.sa_sigaction = crashSignalHandler;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&action.sa_mask);
+    const int signals[] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE};
+    for (int signal : signals) {
+        if (::sigaction(signal, &action, nullptr) != 0) {
+            RLOG(WARN, "crash handler sigaction failed signal=%d errno=%d", signal, errno);
+            ::close(g_crashFd);
+            g_crashFd = -1;
+            return false;
+        }
+    }
+    g_crashHandlerInstalled = true;
+    const char* banner = "\n=== RabbitReplay crash handler installed ===\n";
+    (void)::write(g_crashFd, banner, std::strlen(banner));
+    RLOG(INFO, "crash handler installed path=%s signals=SIGSEGV,SIGABRT,SIGBUS,SIGILL,SIGFPE", path.c_str());
+    return true;
 }
 
 } // namespace rabbit

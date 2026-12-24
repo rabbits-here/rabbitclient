@@ -61,23 +61,47 @@ class NativeReplayRuntime(
             recordedAtEpochMs = System.currentTimeMillis(),
             notes = "Native ReplayCore recording (1.26.71 ARM64 signatures from BedrockTools v1.5.18; runtime signature checked). Captured: player pose, nearby actors, world time/weather, block-edit events. Header playerName/worldName are blank."
         )
-        return NativeReplayCore.startRecording(target.absolutePath, gson.toJson(header))
+        val ok = NativeReplayCore.startRecording(target.absolutePath, gson.toJson(header))
+        ReplayDiagnostics.writeSnapshot(context, "arm_recording:$ok")
+        return ok
     }
 
-    override fun cancelArmedRecording(): Boolean = NativeReplayCore.cancelArmedRecording()
+    override fun cancelArmedRecording(): Boolean {
+        val ok = NativeReplayCore.cancelArmedRecording()
+        ReplayDiagnostics.writeSnapshot(context, "cancel_armed:$ok")
+        return ok
+    }
 
-    override fun stopAndFinalizeRecording(): Boolean = NativeReplayCore.stopAndFinalizeRecording()
+    override fun stopAndFinalizeRecording(): Boolean {
+        val ok = NativeReplayCore.stopAndFinalizeRecording()
+        ReplayDiagnostics.writeSnapshot(context, "stop_and_finalize:$ok")
+        return ok
+    }
 
     override fun loadReplay(file: File): Boolean {
         if (!NativeReplayCore.available || !NativeReplayCore.isNativePlayable(file)) return false
-        return NativeReplayCore.preparePlayback(file.absolutePath)
+        val ok = NativeReplayCore.preparePlayback(file.absolutePath)
+        ReplayDiagnostics.writeSnapshot(context, "load_replay:$ok")
+        return ok
     }
 
-    override fun setPaused(paused: Boolean): Boolean = NativeReplayCore.setPaused(paused)
+    override fun setPaused(paused: Boolean): Boolean {
+        val ok = NativeReplayCore.setPaused(paused)
+        ReplayDiagnostics.writeSnapshot(context, if (paused) "pause:$ok" else "resume:$ok")
+        return ok
+    }
 
-    override fun seekTo(positionMs: Long): Boolean = NativeReplayCore.seekToMs(positionMs)
+    override fun seekTo(positionMs: Long): Boolean {
+        val ok = NativeReplayCore.seekToMs(positionMs)
+        ReplayDiagnostics.writeSnapshot(context, "seek_${positionMs}ms:$ok")
+        return ok
+    }
 
-    override fun setPlaybackSpeed(speed: Float): Boolean = NativeReplayCore.setSpeed(speed)
+    override fun setPlaybackSpeed(speed: Float): Boolean {
+        val ok = NativeReplayCore.setSpeed(speed)
+        ReplayDiagnostics.writeSnapshot(context, "speed_${speed}x:$ok")
+        return ok
+    }
 
     override fun setCameraInputCaptured(captured: Boolean): Boolean {
         val snap = snapshot()
@@ -86,7 +110,11 @@ class NativeReplayRuntime(
 
     override fun setCameraPose(pose: CameraPose): Boolean = false
 
-    override fun stopPlayback(): Boolean = NativeReplayCore.stopPlayback()
+    override fun stopPlayback(): Boolean {
+        val ok = NativeReplayCore.stopPlayback()
+        ReplayDiagnostics.writeSnapshot(context, "stop_playback:$ok")
+        return ok
+    }
 
     private fun stateOf(state: String): ReplayState = when (state.uppercase()) {
         "IDLE" -> ReplayState.IDLE

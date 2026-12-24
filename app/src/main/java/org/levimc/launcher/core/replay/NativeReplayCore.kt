@@ -30,6 +30,8 @@ object NativeReplayCore {
     external fun seekToMs(positionMs: Long): Boolean
     external fun setSpeed(speed: Float): Boolean
     external fun stopPlayback(): Boolean
+    external fun nativeWriteDiagnostics(path: String): Boolean
+    external fun nativeInstallCrashHandler(path: String): Boolean
 
     data class Snapshot(
         val state: String = "UNAVAILABLE",

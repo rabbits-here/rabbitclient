@@ -31,6 +31,11 @@ public:
     bool setSpeed(float speed);
     bool stopPlayback();
 
+    // Diagnostics (Phase 4.4). Write the current status and module facts to a file.
+    bool writeDiagnostics(const std::string& path);
+    // Install a fatal-signal handler that appends signal and backtrace to path.
+    bool installCrashHandler(const std::string& path);
+
     // Hook entry points (game thread).
     void onClientUpdate(void* clientInstance);
     bool onTurnDelta(void* player, void* delta);

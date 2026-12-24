@@ -46,9 +46,22 @@ object NativeReplayBoot {
      */
     @JvmStatic
     fun onMinecraftStarted(context: Context, version: String?, intent: android.content.Intent?) {
-        if (!NativeReplayCore.available) return
-        val selected = version?.takeIf { it.isNotBlank() } ?: return
+        if (!NativeReplayCore.available) {
+            ReplayDiagnostics.logBootstrap(context, "native_library_unavailable",
+                NativeReplayCore.unavailableReason)
+            return
+        }
+        ReplayDiagnostics.installCrashHandler(context)
+        val selected = version?.takeIf { it.isNotBlank() }
+        if (selected == null) {
+            ReplayDiagnostics.logBootstrap(context, "minecraft_started_no_version")
+            ReplayDiagnostics.writeSnapshot(context, "minecraft_started_no_version")
+            return
+        }
+        ReplayDiagnostics.logBootstrap(context, "minecraft_started", "version=$selected")
+        ReplayDiagnostics.writeSnapshot(context, "before_initialize:$selected")
         val snap = NativeReplayCore.initialize(selected, false)
+        ReplayDiagnostics.writeSnapshot(context, "after_initialize:${snap.state}")
         if (!snap.hooksInstalled) return
         val pending = pendingReplay(context) ?: return
         val pendingWorld = prefs(context).getString(KEY_WORLD, null)
@@ -72,7 +85,9 @@ object NativeReplayBoot {
             clearPending(context)
             return
         }
-        if (NativeReplayCore.preparePlayback(file.absolutePath)) {
+        val prepared = NativeReplayCore.preparePlayback(file.absolutePath)
+        ReplayDiagnostics.writeSnapshot(context, "prepare_playback:$prepared")
+        if (prepared) {
             clearPending(context)
         }
     }

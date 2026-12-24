@@ -71,4 +71,14 @@ Java_org_levimc_launcher_core_replay_NativeReplayCore_stopPlayback(JNIEnv* env, 
     return rabbit::ReplayCore::instance().stopPlayback() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_org_levimc_launcher_core_replay_NativeReplayCore_nativeWriteDiagnostics(JNIEnv* env, jclass, jstring path) {
+    return rabbit::ReplayCore::instance().writeDiagnostics(fromJString(env, path)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_levimc_launcher_core_replay_NativeReplayCore_nativeInstallCrashHandler(JNIEnv* env, jclass, jstring path) {
+    return rabbit::ReplayCore::instance().installCrashHandler(fromJString(env, path)) ? JNI_TRUE : JNI_FALSE;
+}
+
 } // extern "C"
