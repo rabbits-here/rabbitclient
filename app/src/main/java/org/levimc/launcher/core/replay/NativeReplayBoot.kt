@@ -45,15 +45,46 @@ object NativeReplayBoot {
      * version and, when a replay world was launched from Studio, prepares playback.
      */
     @JvmStatic
-    fun onMinecraftStarted(context: Context, version: String?) {
+    fun onMinecraftStarted(context: Context, version: String?, intent: android.content.Intent?) {
         if (!NativeReplayCore.available) return
         val selected = version?.takeIf { it.isNotBlank() } ?: return
         val snap = NativeReplayCore.initialize(selected, false)
         if (!snap.hooksInstalled) return
         val pending = pendingReplay(context) ?: return
-        val file = java.io.File(pending)
-        if (file.isFile && NativeReplayCore.preparePlayback(file.absolutePath)) {
+        val pendingWorld = prefs(context).getString(KEY_WORLD, null)
+        val launchedWorld = launchedLocalWorldName(intent)
+        // Only prepare playback when this activity was opened for the exact temporary world
+        // created by Replay Studio. This prevents a stale pending replay from starting inside
+        // a multiplayer server or a normal world.
+        if (pendingWorld.isNullOrBlank() || launchedWorld != pendingWorld) {
             clearPending(context)
+            return
+        }
+        // If a world is already loaded, do not inject playback into it. The user must return to
+        // the title screen or restart Minecraft before launching an isolated replay world.
+        val current = NativeReplayCore.snapshot()
+        if (current.inWorld) {
+            clearPending(context)
+            return
+        }
+        val file = java.io.File(pending)
+        if (!file.isFile) {
+            clearPending(context)
+            return
+        }
+        if (NativeReplayCore.preparePlayback(file.absolutePath)) {
+            clearPending(context)
+        }
+    }
+
+    private fun launchedLocalWorldName(intent: android.content.Intent?): String? {
+        val uri = intent?.data?.takeIf { it.scheme == "minecraft" }
+            ?: intent?.getStringExtra("MINECRAFT_URI")?.let { android.net.Uri.parse(it) }
+            ?: return null
+        return try {
+            org.levimc.launcher.util.MinecraftUriHandler.parse(uri)?.localWorldName
+        } catch (_: Exception) {
+            null
         }
     }
 

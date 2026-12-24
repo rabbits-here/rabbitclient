@@ -23,6 +23,15 @@ object ReplayPlaybackLauncher {
     fun launch(activity: Activity, clip: ReplayClip, version: GameVersion?): LaunchResult {
         if (version == null) return LaunchResult(false, "Select a Minecraft version before playing a replay.")
         val context = activity.applicationContext
+        if (NativeReplayCore.available) {
+            val snap = NativeReplayCore.snapshot()
+            if (snap.inWorld) {
+                return LaunchResult(false, "Exit your current world first. A replay needs a new isolated replay world and must not run inside a server world.")
+            }
+            if (snap.hooksInstalled && !snap.playbackHooks) {
+                return LaunchResult(false, "Native ReplayCore playback hooks are not available for this build.")
+            }
+        }
         val gameData = LauncherStorage.getProfileGameDataDir(context, version.storageProfileId)
         val worldsDir = File(gameData, "minecraftWorlds")
         if (!worldsDir.isDirectory && !worldsDir.mkdirs() && !worldsDir.isDirectory) {
@@ -51,11 +60,11 @@ object ReplayPlaybackLauncher {
             return LaunchResult(false, "Could not create temporary replay world: ${error.message ?: error.javaClass.simpleName}")
         }
         NativeReplayBoot.setPending(context, clip.file.absolutePath, worldDir.name)
-        NativeReplayBoot.setWorldName(context, worldDir.name)
         try {
             val intent = NativeReplayBoot.localWorldIntent(activity, worldDir.name)
             activity.startActivity(intent)
         } catch (error: Exception) {
+            NativeReplayBoot.clearPending(context)
             return LaunchResult(false, "Could not launch Minecraft: ${error.message ?: error.javaClass.simpleName}")
         }
         return LaunchResult(

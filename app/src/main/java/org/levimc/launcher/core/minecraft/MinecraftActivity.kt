@@ -317,7 +317,8 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
         // prepare any replay world that Studio launched.
         org.levimc.launcher.core.replay.NativeReplayBoot.onMinecraftStarted(
             applicationContext,
-            intent.getStringExtra("MINECRAFT_VERSION")
+            intent.getStringExtra("MINECRAFT_VERSION"),
+            intent
         )
     }
 

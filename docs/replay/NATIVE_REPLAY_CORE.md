@@ -77,16 +77,39 @@ modification is used. Works on any multiplayer server because capture is client-
 This is direct engine-state reconstruction in a separate copy world, not a teleport command
 or `/scriptevent` playback.
 
-### Honest limits (not device-verified)
+### Phase 4.2 forensic validation status
 
-- This environment has no ARM64 Minecraft device or `libminecraftpe.so`, so the hook
-  addresses, offsets and final playback behavior have **not** been run on-device.
-  The runtime records the exact signature match result in its status message.
-- Blocks and actors are recorded, but this native build does not reconstruct them during
-  playback. Those events stay in the `.rbr` file and remain usable by the optional Script
-  API fallback. Only player pose/camera follow, time and weather are applied natively.
+- **Source audit (verified here):** all 13 Rust/C++ signature strings and their `-36` /
+  `-32` adjustments match `QYCottage/BedrockTools` v1.5.18 `src/sdk/memory/Signatures.cpp`
+  exactly. All field offsets match `include/bedrocktools/sdk/offsets/World.hpp` and
+  `Render.hpp`. The hook ABIs match BedrockTools usages: `ClientInstanceUpdate` bool,
+  `Time` int, `SetTime` void(void*, int), `LocalPlayerApplyTurnDelta` void(void*, Vec2*),
+  `GameMode*` block functions, `BlockSourceGetBlock` void*(void*, const BlockPos&),
+  `ActorFetchNearbyActorsSorted` returns a 24-byte hidden-buffer `NativeVector` of 16-byte
+  `DistanceSortedActor` entries, freed with `operator delete` (`_ZdlPv`), exactly as in
+  `NearbyActors.cpp`. Static assertions record the Vec3/Vec2/BlockPos/actor-vector sizes.
+- **Hook safety:** every hook address must lie in an executable segment of
+  `libminecraftpe.so`. The required `ClientInstanceUpdate` hook must return a handle and
+  trampoline or hooks are not enabled. Optional hooks keep the raw entry point when
+  installation fails. Failed or duplicate required signatures leave recording and playback
+  `UNAVAILABLE`. Accepted hook handles are deleted through `GlossHookDelete` on forced
+  reinitialization (`removeHooks`).
+- **Device validation: UNTESTED.** This environment has no physical Android device, adb or
+  `libminecraftpe.so`, so hook installation, runtime addresses, crashes, real recording and
+  visible playback could not be executed. Logcat tag `RabbitReplay` records initialization,
+  signature results, installed hook flags, recording start/finalize and playback start.
+- Blocks and actors are recorded (block events are confirmed only when a before/after block
+  name change is observed; nearby actors use the verified BedrockTools query), but this native
+  build does not reconstruct them during playback. Those events stay in the `.rbr` file and
+  remain usable by the optional Script API fallback. Player pose/camera follow, time (getter
+  override plus optional `SetTime`) and weather are applied natively.
+- Replay Studio refuses to launch while the native core reports a loaded world, and playback
+  is prepared only when the activity was opened with the matching temporary-world
+  `localWorld` URI and no world is loaded. This prevents playback from being injected into a
+  server world.
 - Full world copy, server-side entities not sent to the client, client-only particles and
-  inventory/UI state are not reconstructed.
+  inventory/UI state are not reconstructed. Dimension switching is not applied; the temporary
+  world is a flat overworld.
 - Native header `playerName` / `worldName` are blank; recordings are named by file name.
 - The Script API behavior pack is kept only as an optional fallback for other versions and
   for full block/entity teleport-based playback in a test world.
