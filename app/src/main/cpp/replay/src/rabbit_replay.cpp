@@ -1,4 +1,5 @@
 #include "rabbit_replay.hpp"
+#include "replay_engine.hpp"
 
 #include <algorithm>
 #include <array>
@@ -274,16 +275,6 @@ void appendBe64(std::vector<uint8_t>& out, uint64_t value) {
     for (int shift = 56; shift >= 0; shift -= 8) out.push_back(static_cast<uint8_t>(value >> shift));
 }
 
-uint64_t readBe64(const uint8_t* p) {
-    uint64_t value = 0;
-    for (int i = 0; i < 8; ++i) value = (value << 8) | p[i];
-    return value;
-}
-uint32_t readBe32(const uint8_t* p) {
-    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
-        (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
-}
-
 class RbrWriter {
 public:
     ~RbrWriter() { abort(); }
@@ -394,19 +385,6 @@ private:
     bool failed_ = false;
 };
 
-bool flatNumber(const std::string& json, const char* key, double& out) {
-    const std::string token = std::string("\"") + key + "\":";
-    size_t pos = json.find(token);
-    if (pos == std::string::npos) return false;
-    pos += token.size();
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
-    char* end = nullptr;
-    const double value = std::strtod(json.c_str() + pos, &end);
-    if (end == json.c_str() + pos || !std::isfinite(value)) return false;
-    out = value;
-    return true;
-}
-
 std::string escapeJson(const std::string& input) {
     std::string out;
     out.reserve(input.size() + 8);
@@ -436,192 +414,38 @@ std::string formatFloat(double value) {
     return buffer;
 }
 
-struct PlayerSample {
-    int64_t timeUs = 0;
-    float x = 0, y = 0, z = 0;
-    float yaw = 0, pitch = 0;
-    int dimension = 0;
-};
-
-struct WorldSample {
-    int64_t timeUs = 0;
-    int timeOfDay = 0;
-    float rainLevel = 0;
-    float lightningLevel = 0;
-    int dimension = 0;
-};
+using PlayerSample = rabbit::engine::PlayerSample;
+using WorldSample = rabbit::engine::WorldSample;
 
 struct PlaybackData {
     std::string path;
-    std::vector<PlayerSample> players;
-    std::vector<WorldSample> worlds;
+    rabbit::engine::Recording recording;
     int64_t durationUs = 0;
 };
 
 bool readPlaybackFile(const std::string& path, PlaybackData& out, std::string& error) {
     out = PlaybackData{};
     out.path = path;
-    struct stat st{};
-    if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
-        error = "Replay file does not exist";
+    rabbit::engine::ParseResult parsed = rabbit::engine::parseRecordingFile(path);
+    if (!parsed.ok) {
+        error = parsed.error;
         return false;
     }
-    if (st.st_size < 44 || st.st_size > 512LL * 1024 * 1024) {
-        error = "Replay file size is invalid";
-        return false;
-    }
-    FILE* file = ::fopen(path.c_str(), "rb");
-    if (!file) {
-        error = "Could not open replay file";
-        return false;
-    }
-    std::vector<uint8_t> bytes(static_cast<size_t>(st.st_size));
-    const bool readOk = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
-    std::fclose(file);
-    if (!readOk) {
-        error = "Could not read replay file";
-        return false;
-    }
-    if (std::memcmp(bytes.data(), "RBR1", 4) != 0 || readBe32(bytes.data() + 4) != 1) {
-        error = "Not a Rabbit RBR1 replay";
-        return false;
-    }
-    const uint32_t headerLength = readBe32(bytes.data() + 8);
-    if (headerLength == 0 || headerLength > 256 * 1024 || 12ULL + headerLength + 32ULL > bytes.size()) {
-        error = "Replay header is invalid";
-        return false;
-    }
-    const uint64_t indexOffset = readBe64(bytes.data() + bytes.size() - 32);
-    const uint32_t eventCount = readBe32(bytes.data() + bytes.size() - 24);
-    const int64_t durationUs = static_cast<int64_t>(readBe64(bytes.data() + bytes.size() - 20));
-    const uint32_t expectedChecksum = readBe32(bytes.data() + bytes.size() - 12);
-    const uint32_t trailerMagic = readBe32(bytes.data() + bytes.size() - 8);
-    if (trailerMagic != 0x52425245u || eventCount > kMaxReplayEvents || durationUs < 0) {
-        error = "Replay trailer is invalid";
-        return false;
-    }
-    const uint32_t actualChecksum = crcFinish(crcUpdate(crcStart(), bytes.data(), bytes.size() - 32));
-    if (actualChecksum != expectedChecksum) {
-        error = "Replay checksum does not match";
-        return false;
-    }
-    const uint64_t eventsStart = 12ULL + headerLength;
-    if (indexOffset < eventsStart || indexOffset > bytes.size() - 32ULL) {
-        error = "Replay index is invalid";
-        return false;
-    }
-    size_t pos = static_cast<size_t>(eventsStart);
-    uint32_t parsed = 0;
-    int64_t previousTime = -1;
-    int64_t lastEventTs = 0;
-    while (pos + 16 <= indexOffset && parsed < eventCount) {
-        const int64_t ts = static_cast<int64_t>(readBe64(bytes.data() + pos));
-        const int type = static_cast<int>(readBe32(bytes.data() + pos + 8));
-        const uint32_t length = readBe32(bytes.data() + pos + 12);
-        pos += 16;
-        if (ts < 0 || ts < previousTime || length > kMaxEventPayload || pos + length > indexOffset) {
-            error = "Replay event record is damaged";
-            return false;
-        }
-        previousTime = ts;
-        lastEventTs = std::max(lastEventTs, ts);
-        const std::string payload(reinterpret_cast<const char*>(bytes.data() + pos), length);
-        pos += length;
-        parsed++;
-        if (type == 2) { // PLAYER_STATE
-            PlayerSample sample;
-            sample.timeUs = ts;
-            double value = 0;
-            if (!flatNumber(payload, "x", value)) continue;
-            sample.x = static_cast<float>(value);
-            if (!flatNumber(payload, "y", value)) continue;
-            sample.y = static_cast<float>(value);
-            if (!flatNumber(payload, "z", value)) continue;
-            sample.z = static_cast<float>(value);
-            if (flatNumber(payload, "yaw", value)) sample.yaw = static_cast<float>(value);
-            if (flatNumber(payload, "pitch", value)) sample.pitch = static_cast<float>(value);
-            if (flatNumber(payload, "dimension", value)) sample.dimension = static_cast<int>(value);
-            out.players.push_back(sample);
-        } else if (type == 7) { // WORLD_STATE
-            WorldSample sample;
-            sample.timeUs = ts;
-            double value = 0;
-            if (flatNumber(payload, "timeOfDay", value)) sample.timeOfDay = static_cast<int>(value);
-            if (flatNumber(payload, "rainLevel", value)) sample.rainLevel = static_cast<float>(value);
-            if (flatNumber(payload, "lightningLevel", value)) sample.lightningLevel = static_cast<float>(value);
-            if (flatNumber(payload, "dimension", value)) sample.dimension = static_cast<int>(value);
-            out.worlds.push_back(sample);
-        }
-    }
-    if (parsed != eventCount) {
-        error = "Replay event count does not match the trailer";
-        return false;
-    }
-    if (out.players.empty()) {
+    out.recording = std::move(parsed.recording);
+    if (out.recording.players.empty()) {
         error = "Replay has no player position samples to play";
         return false;
     }
-    out.durationUs = std::max<int64_t>({durationUs, out.players.back().timeUs, lastEventTs});
+    out.durationUs = out.recording.durationUs;
     return true;
-}
-
-float lerpAngleDegrees(float from, float to, double fraction) {
-    double delta = std::fmod(static_cast<double>(to) - static_cast<double>(from) + 540.0, 360.0) - 180.0;
-    return static_cast<float>(from + delta * fraction);
 }
 
 const PlayerSample* findPlayerSample(const PlaybackData& data, int64_t timeUs, PlayerSample& interpolated) {
-    if (data.players.empty()) return nullptr;
-    if (timeUs <= data.players.front().timeUs) {
-        interpolated = data.players.front();
-        interpolated.timeUs = timeUs;
-        return &interpolated;
-    }
-    if (timeUs >= data.players.back().timeUs) {
-        interpolated = data.players.back();
-        interpolated.timeUs = timeUs;
-        return &interpolated;
-    }
-    auto it = std::upper_bound(data.players.begin(), data.players.end(), timeUs,
-        [](int64_t t, const PlayerSample& sample) { return t < sample.timeUs; });
-    if (it == data.players.begin() || it == data.players.end()) return &data.players.back();
-    const PlayerSample& b = *it;
-    const PlayerSample& a = *(it - 1);
-    const double span = static_cast<double>(b.timeUs - a.timeUs);
-    const double f = span <= 0 ? 0.0 : static_cast<double>(timeUs - a.timeUs) / span;
-    interpolated = a;
-    interpolated.timeUs = timeUs;
-    interpolated.x = static_cast<float>(a.x + (b.x - a.x) * f);
-    interpolated.y = static_cast<float>(a.y + (b.y - a.y) * f);
-    interpolated.z = static_cast<float>(a.z + (b.z - a.z) * f);
-    interpolated.yaw = lerpAngleDegrees(a.yaw, b.yaw, f);
-    interpolated.pitch = static_cast<float>(a.pitch + (b.pitch - a.pitch) * f);
-    interpolated.dimension = b.dimension;
-    return &interpolated;
+    return rabbit::engine::findPlayerSample(data.recording, timeUs, interpolated) ? &interpolated : nullptr;
 }
 
 bool findWorldSample(const PlaybackData& data, int64_t timeUs, WorldSample& out) {
-    if (data.worlds.empty()) return false;
-    if (timeUs <= data.worlds.front().timeUs) { out = data.worlds.front(); out.timeUs = timeUs; return true; }
-    if (timeUs >= data.worlds.back().timeUs) { out = data.worlds.back(); out.timeUs = timeUs; return true; }
-    auto it = std::upper_bound(data.worlds.begin(), data.worlds.end(), timeUs,
-        [](int64_t t, const WorldSample& sample) { return t < sample.timeUs; });
-    if (it == data.worlds.begin() || it == data.worlds.end()) { out = data.worlds.back(); return true; }
-    const WorldSample& b = *it;
-    const WorldSample& a = *(it - 1);
-    const double span = static_cast<double>(b.timeUs - a.timeUs);
-    const double f = span <= 0 ? 0.0 : static_cast<double>(timeUs - a.timeUs) / span;
-    out = a;
-    out.timeUs = timeUs;
-    out.rainLevel = static_cast<float>(a.rainLevel + (b.rainLevel - a.rainLevel) * f);
-    out.lightningLevel = static_cast<float>(a.lightningLevel + (b.lightningLevel - a.lightningLevel) * f);
-    const int da = ((a.timeOfDay % 24000) + 24000) % 24000;
-    const int db = ((b.timeOfDay % 24000) + 24000) % 24000;
-    int delta = (db - da + 24000) % 24000;
-    if (delta > 12000) delta -= 24000;
-    out.timeOfDay = ((da + static_cast<int>(std::lround(delta * f))) % 24000 + 24000) % 24000;
-    out.dimension = b.dimension;
-    return true;
+    return rabbit::engine::findWorldSample(data.recording, timeUs, out);
 }
 
 // ---------------------------------------------------------------------------
@@ -763,6 +587,8 @@ struct ReplayCore::Impl {
     double playbackLightning = 0;
     int64_t lastPlaybackWriteUs = 0;
     int lastAppliedTimeTicks = -1;
+    size_t lastFrameBlocks = 0;
+    size_t lastFrameEntities = 0;
 
     uintptr_t clientInstance = 0;
     uintptr_t localPlayer = 0;
@@ -1123,18 +949,22 @@ void ReplayCore::Impl::startPlaybackLocked(uintptr_t player) {
     playStartUs = startUs;
     playClock = std::chrono::steady_clock::now();
     lastAppliedTimeTicks = -1;
-    RLOG(INFO, "startPlayback positionMs=%lld durationMs=%lld speed=%.2f", static_cast<long long>(startUs / 1000),
-         static_cast<long long>(playback.durationUs / 1000), static_cast<double>(speed));
+    RLOG(INFO, "startPlayback positionMs=%lld durationMs=%lld speed=%.2f players=%zu worlds=%zu entityTracks=%zu blocks=%zu",
+         static_cast<long long>(startUs / 1000), static_cast<long long>(playback.durationUs / 1000),
+         static_cast<double>(speed), playback.recording.players.size(), playback.recording.worlds.size(),
+         playback.recording.entityTracks.size(), playback.recording.blocks.size());
     resetRuntimeMessage("PLAYING", "Playing native replay in the temporary replay world.");
     applyPlaybackLocked(player, startUs);
 }
 
 void ReplayCore::Impl::applyPlaybackLocked(uintptr_t player, int64_t positionUs) {
-    PlayerSample poseSample{};
-    const PlayerSample* pose = findPlayerSample(playback, positionUs, poseSample);
-    if (pose) writePose(player, *pose);
-    WorldSample world{};
-    if (!findWorldSample(playback, positionUs, world)) return;
+    engine::ReconstructionFrame frame;
+    engine::sampleReconstruction(playback.recording, positionUs, frame);
+    lastFrameBlocks = frame.blockOrder.size();
+    lastFrameEntities = frame.entities.size();
+    if (frame.hasPlayer) writePose(player, frame.player);
+    if (!frame.hasWorld) return;
+    const WorldSample& world = frame.world;
     const int ticks = ((world.timeOfDay % 24000) + 24000) % 24000;
     playbackTimeTicks = ticks;
     playbackRain = world.rainLevel;
@@ -1172,6 +1002,14 @@ std::string ReplayCore::Impl::statusLocked() {
     out += line("events", std::to_string(recording ? recordedEvents : writer.events()));
     out += line("positionMs", std::to_string(currentPlaybackUs() / 1000));
     out += line("durationMs", std::to_string(playback.durationUs / 1000));
+    out += line("playbackPlayers", std::to_string(playback.recording.players.size()));
+    out += line("playbackWorlds", std::to_string(playback.recording.worlds.size()));
+    out += line("playbackEntityTracks", std::to_string(playback.recording.entityTracks.size()));
+    out += line("playbackBlockChanges", std::to_string(playback.recording.blocks.size()));
+    out += line("frameEntities", std::to_string(lastFrameEntities));
+    out += line("frameBlocks", std::to_string(lastFrameBlocks));
+    out += line("entityReconstruction", "unsupported");
+    out += line("blockReconstruction", "unsupported");
     out += line("speed", formatFloat(speed));
     out += line("version", version);
     out += line("signatures", signatureNote);
@@ -1579,7 +1417,8 @@ std::string ReplayCore::initialize(const std::string& minecraftVersion, bool for
         std::string(kTargetMinecraftVersion) + ". Capture: player/camera pose, nearby actors, world time/weather" +
         std::string(impl_->blockHooksInstalled ? ", block-edit events" : ", block hooks unavailable") +
         ". Playback: player pose, camera follow, time" + std::string(impl_->setTimeFn ? " (SetTime)," : ",") +
-        " and weather in the isolated replay world. Block and entity reconstruction is not applied natively; files retain those events for the optional Script API fallback.";
+        " and weather in the isolated replay world. The replay engine validates and schedules entity and block events, "
+        "but native block/entity reconstruction is disabled: no set-block or spawn/remove-actor function is source-verified for 1.26.71.";
     impl_->resetRuntimeMessage("IDLE", impl_->message);
     return impl_->statusLocked();
 }
@@ -1657,8 +1496,11 @@ bool ReplayCore::preparePlayback(const std::string& path) {
         impl_->resetRuntimeMessage("ERROR", error);
         return false;
     }
-    RLOG(INFO, "preparePlayback path=%s playerSamples=%zu worldSamples=%zu durationMs=%lld", path.c_str(),
-         data.players.size(), data.worlds.size(), static_cast<long long>(data.durationUs / 1000));
+    RLOG(INFO, "preparePlayback path=%s playerSamples=%zu worldSamples=%zu entityTracks=%zu "
+         "blockChanges=%zu malformed=%zu durationMs=%lld", path.c_str(),
+         data.recording.players.size(), data.recording.worlds.size(),
+         data.recording.entityTracks.size(), data.recording.blocks.size(),
+         data.recording.malformedEvents, static_cast<long long>(data.durationUs / 1000));
     impl_->playback = std::move(data);
     impl_->playbackLoaded = true;
     impl_->playing = false;

@@ -1,16 +1,26 @@
 cmake_minimum_required(VERSION 3.22)
 project(rabbitreplay LANGUAGES CXX)
 
-if(NOT ANDROID)
-    message(FATAL_ERROR "rabbit replay native core is an Android runtime target.")
-endif()
-
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(NOT ANDROID)
+    # Host target for native replay engine tests (no Android or game runtime needed).
+    add_library(rabbit_replay_engine STATIC src/replay_engine.cpp)
+    target_include_directories(rabbit_replay_engine PUBLIC include)
+    target_compile_options(rabbit_replay_engine PRIVATE -Wall -Wextra)
+    enable_testing()
+    add_executable(rabbit_replay_native_tests tests/replay_engine_test.cpp)
+    target_link_libraries(rabbit_replay_native_tests PRIVATE rabbit_replay_engine)
+    target_compile_options(rabbit_replay_native_tests PRIVATE -Wall -Wextra)
+    add_test(NAME rabbit_replay_native_tests COMMAND rabbit_replay_native_tests)
+    return()
+endif()
+
 add_library(rabbitreplay SHARED
         src/rabbit_replay.cpp
+        src/replay_engine.cpp
         src/replay_jni.cpp
 )
 

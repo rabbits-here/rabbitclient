@@ -125,6 +125,13 @@ android {
             buildConfigField "boolean", "IS_BETA", "false"
             buildConfigField "String", "CURSEFORGE_API_KEY", groovy.json.JsonOutput.toJson(curseForgeDebugApiKey)
         }
+        diagnostic {
+            initWith debug
+            debuggable true
+            minifyEnabled false
+            versionNameSuffix "-diagnostic"
+            matchingFallbacks = ["debug"]
+        }
         beta {
             initWith release
             minifyEnabled true
